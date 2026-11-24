@@ -1,0 +1,274 @@
+#include "reader.h"
+
+#include "fonts.h"
+
+namespace {
+
+// Measure a token that is not null-terminated.
+int widthOf(M5Canvas& m, const lgfx::IFont* f, const char* s, size_t len) {
+  char buf[256];
+  if (len > sizeof(buf) - 1) len = sizeof(buf) - 1;
+  memcpy(buf, s, len);
+  buf[len] = 0;
+  m.setFont(f);
+  return m.textWidth(buf);
+}
+
+// The flags field of one kjv_tags entry ("flags;strongs;links").
+uint8_t flagsOf(const std::string& tag) {
+  uint8_t style = 0;
+  for (char ch : tag) {
+    if (ch == ';') break;
+    if (ch == 'i') style |= 1;  // S_ITALIC
+    if (ch == 'r') style |= 2;  // S_RED
+    if (ch == 'd') style |= 4;  // S_DIVINE
+  }
+  return style;
+}
+
+void splitSpaces(const std::string& s, std::vector<std::pair<size_t, size_t>>& out) {
+  out.clear();
+  size_t i = 0, n = s.size();
+  while (i < n) {
+    while (i < n && s[i] == ' ') i++;
+    size_t start = i;
+    while (i < n && s[i] != ' ') i++;
+    if (i > start) out.emplace_back(start, i - start);
+  }
+}
+
+}  // namespace
+
+bool Reader::load(Pack& pack, int book, int chapter) {
+  if (!pack.loadChapter(book, chapter, verses_)) return false;
+  headingsBefore_.assign(verses_.size(), std::string());
+  colophons_.assign(verses_.size(), std::string());
+  std::vector<const Heading*> hs;
+  for (size_t i = 0; i < verses_.size(); i++) {
+    if (!(verses_[i].flags & (VF_HEADING | VF_COLOPHON))) continue;
+    pack.headingsFor(verses_[i].verse, hs);
+    for (auto* h : hs) {
+      if (h->kind == 'c') {
+        colophons_[i] = h->text.c_str();
+      } else {
+        if (!headingsBefore_[i].empty()) headingsBefore_[i] += '\n';
+        headingsBefore_[i] += h->text.c_str();
+      }
+    }
+  }
+  const Book& b = pack.book(book);
+  title_ = std::string(b.name.c_str()) + " " + std::to_string(chapter);
+  return true;
+}
+
+const lgfx::IFont* Reader::fontFor(uint8_t style) const {
+  if (style & S_TITLE) return fonts_[0];
+  if (style & S_VNUM) return fonts_[1];
+  if (style & (S_ITALIC | S_HEADING)) return fonts_[2];
+  return fonts_[3];
+}
+
+void Reader::addRun(int x, int y, uint8_t style, const char* s, size_t len) {
+  Run r;
+  r.x = x;
+  r.y = y;
+  r.style = style;
+  r.len = len > 255 ? 255 : len;
+  r.off = text_.size();
+  text_.append(s, r.len);
+  runs_.push_back(r);
+}
+
+// Lay out plain words (headings and colophons) with wrapping.
+void Reader::addWords(M5Canvas& m, const std::string& s, uint8_t style, int& x, int& y, bool& lineEmpty) {
+  std::vector<std::pair<size_t, size_t>> words;
+  splitSpaces(s, words);
+  const lgfx::IFont* f = fontFor(style);
+  int space = widthOf(m, f, " ", 1);
+  for (auto& w : words) {
+    int ww = widthOf(m, f, s.data() + w.first, w.second);
+    if (!lineEmpty && x + ww > right_) {
+      x = left_;
+      y += lineH_;
+      lineEmpty = true;
+    }
+    addRun(x, y, style, s.data() + w.first, w.second);
+    x += ww + space;
+    lineEmpty = false;
+  }
+}
+
+void Reader::layout(M5Canvas& m, int width, int sizeIndex) {
+  sizeIndex_ = sizeIndex;
+  fonts_[0] = rwfont::bold(40);
+  fonts_[1] = rwfont::verseNumber(sizeIndex_);
+  fonts_[2] = rwfont::body(sizeIndex_, rwfont::ITALIC);
+  fonts_[3] = rwfont::body(sizeIndex_, rwfont::REGULAR);
+  runs_.clear();
+  text_.clear();
+  verseY_.assign(verses_.size(), 0);
+
+  int px = rwfont::BODY_SIZES[sizeIndex_];
+  lineH_ = px * 3 / 2;
+  left_ = width / 22;
+  right_ = width - width / 22;
+
+  int x = left_, y = px / 2;
+  bool lineEmpty = true;
+  auto newLine = [&]() {
+    if (!lineEmpty) {
+      x = left_;
+      y += lineH_;
+      lineEmpty = true;
+    }
+  };
+
+  // Chapter title, centred.
+  {
+    const lgfx::IFont* f = fontFor(S_TITLE);
+    int tw = widthOf(m, f, title_.data(), title_.size());
+    addRun((width - tw) / 2, y, S_TITLE, title_.data(), title_.size());
+    y += 40 + lineH_ / 2 + px / 2;
+  }
+
+  const lgfx::IFont* body = fontFor(0);
+  const lgfx::IFont* ital = fontFor(S_ITALIC);
+  const lgfx::IFont* vnum = fontFor(S_VNUM);
+  int space = widthOf(m, body, " ", 1);
+  // Verse number column: wide enough for "176" (Psalm 119), plus a gap.
+  int gap = space;
+  int textLeft = left_ + widthOf(m, vnum, "888", 3) + gap;
+  // Smaller numbers sit on the text baseline instead of floating at the top.
+  int vnumDrop = (px - rwfont::verseNumberSize(sizeIndex_)) * 7 / 10;
+
+  std::vector<std::pair<size_t, size_t>> words, tags;
+  for (size_t i = 0; i < verses_.size(); i++) {
+    const VerseData& v = verses_[i];
+
+    // Psalm titles and Psalm 119 section titles.
+    if (!headingsBefore_[i].empty()) {
+      newLine();
+      if (i > 0) y += lineH_ / 3;
+      size_t start = 0;
+      while (start <= headingsBefore_[i].size()) {
+        size_t nl = headingsBefore_[i].find('\n', start);
+        if (nl == std::string::npos) nl = headingsBefore_[i].size();
+        addWords(m, headingsBefore_[i].substr(start, nl - start), S_HEADING, x, y, lineEmpty);
+        newLine();
+        start = nl + 1;
+      }
+      y += lineH_ / 4;
+    } else if (i > 0 && (v.flags & VF_PARAGRAPH)) {
+      // A pilcrow in the KJV: start a new paragraph.
+      newLine();
+      y += lineH_ / 3;
+    }
+
+    verseY_[i] = y;
+    splitSpaces(v.text, words);
+    splitSpaces(v.tags, tags);
+    std::string num = std::to_string(v.number);
+    int nw = widthOf(m, vnum, num.data(), num.size());
+    int lineLeft = left_;
+
+    if (versePerLine_) {
+      // Printed-Bible style: every verse starts a new line, the number sits
+      // right-aligned in a column on the left, and wrapped lines line up with
+      // the text rather than the number.
+      newLine();
+      if (i > 0 && (v.flags & VF_PARAGRAPH) && headingsBefore_[i].empty()) y += lineH_ / 4;
+      verseY_[i] = y;
+      lineLeft = textLeft;
+      addRun(textLeft - gap - nw, y + vnumDrop, S_VNUM, num.data(), num.size());
+      x = textLeft;
+      lineEmpty = false;
+    } else {
+      // Paragraph style: small number inline, kept with the first word.
+      int firstW = 0;
+      if (!words.empty()) {
+        uint8_t st = tags.empty() ? 0 : flagsOf(v.tags.substr(tags[0].first, tags[0].second));
+        firstW = widthOf(m, (st & S_ITALIC) ? ital : body, v.text.data() + words[0].first, words[0].second);
+      }
+      if (!lineEmpty && x + nw + space / 2 + firstW > right_) {
+        x = left_;
+        y += lineH_;
+        lineEmpty = true;
+        verseY_[i] = y;
+      }
+      addRun(x, y, S_VNUM, num.data(), num.size());
+      x += nw + space / 2;
+      lineEmpty = false;
+    }
+
+    for (size_t k = 0; k < words.size(); k++) {
+      uint8_t st = k < tags.size() ? flagsOf(v.tags.substr(tags[k].first, tags[k].second)) : 0;
+      const char* w = v.text.data() + words[k].first;
+      size_t wl = words[k].second;
+      int ww = widthOf(m, (st & S_ITALIC) ? ital : body, w, wl);
+      if (k > 0 && x + ww > right_) {
+        x = lineLeft;
+        y += lineH_;
+      }
+      addRun(x, y, st, w, wl);
+      x += ww + space;
+    }
+
+    // Closing notes after Paul's letters ("Written to the Romans from Corinthus...").
+    if (!colophons_[i].empty()) {
+      newLine();
+      y += lineH_ / 3;
+      addWords(m, colophons_[i], S_HEADING, x, y, lineEmpty);
+      newLine();
+    }
+  }
+  newLine();
+  contentH_ = y + lineH_ * 2;
+}
+
+void Reader::render(M5Canvas& c, const Theme& t, int top, int height, int scroll, int clipTop,
+                    int clipH) const {
+  if (clipTop < 0) {
+    clipTop = top;
+    clipH = height;
+  }
+  c.setClipRect(0, clipTop, c.width(), clipH);
+  c.setTextDatum(textdatum_t::top_left);
+  char buf[256];
+  const lgfx::IFont* current = nullptr;
+  for (const Run& r : runs_) {
+    int sy = r.y - scroll + top;
+    if (sy + lineH_ < clipTop) continue;
+    if (sy > clipTop + clipH + lineH_) break;  // runs are in document order
+    if (sy > clipTop + clipH) continue;
+    const lgfx::IFont* f = fontFor(r.style);
+    if (f != current) {
+      c.setFont(f);
+      current = f;
+    }
+    uint32_t col = t.text;
+    if (r.style & S_VNUM) col = t.verseNum;
+    else if (r.style & S_HEADING) col = t.heading;
+    else if (r.style & S_RED) col = t.red;
+    else if (r.style & S_ITALIC) col = t.italic;
+    c.setTextColor(col);
+    memcpy(buf, text_.data() + r.off, r.len);
+    buf[r.len] = 0;
+    c.drawString(buf, r.x, sy);
+  }
+  c.clearClipRect();
+}
+
+int Reader::verseAt(int y) const {
+  int best = 0;
+  for (size_t i = 0; i < verseY_.size(); i++) {
+    if (verseY_[i] <= y + lineH_ / 2) best = i;
+    else break;
+  }
+  return best;
+}
+
+int Reader::verseY(int index) const {
+  if (verseY_.empty()) return 0;
+  index = constrain(index, 0, (int)verseY_.size() - 1);
+  return verseY_[index];
+}

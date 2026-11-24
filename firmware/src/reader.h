@@ -1,0 +1,65 @@
+// Root Word - lays out and draws one chapter of the KJV.
+#pragma once
+
+#include <M5Unified.h>
+
+#include <string>
+#include <vector>
+
+#include "pack.h"
+#include "ui.h"
+
+class Reader {
+ public:
+  // Load a chapter from the pack. Call layout() afterwards.
+  bool load(Pack& pack, int book, int chapter);
+  // Break the chapter into lines for the given width and body size step.
+  void layout(M5Canvas& measure, int width, int sizeIndex);
+  // Draw the part of the chapter that is visible in the window [top, top+height).
+  // clipTop/clipH limit drawing to a strip of that window (used while scrolling,
+  // when only the newly uncovered rows need drawing). -1 means the whole window.
+  void render(M5Canvas& c, const Theme& t, int top, int height, int scroll, int clipTop = -1,
+              int clipH = -1) const;
+
+  int contentHeight() const { return contentH_; }
+  // Which verse (0-based within the chapter) is at document position y.
+  int verseAt(int y) const;
+  // Document position of a verse (0-based within the chapter).
+  int verseY(int index) const;
+  int verseCount() const { return (int)verses_.size(); }
+
+  // true: one verse per line with numbers in a left margin column (like a printed Bible).
+  // false: verses run on as paragraphs with small inline numbers.
+  void setVersePerLine(bool on) { versePerLine_ = on; }
+  bool versePerLine() const { return versePerLine_; }
+
+ private:
+  enum : uint8_t { S_ITALIC = 1, S_RED = 2, S_DIVINE = 4, S_VNUM = 8, S_HEADING = 16, S_TITLE = 32 };
+  struct Run {
+    int32_t y;
+    int16_t x;
+    uint8_t style;
+    uint8_t len;
+    uint32_t off;
+  };
+
+  const lgfx::IFont* fontFor(uint8_t style) const;
+  void addWords(M5Canvas& m, const std::string& s, uint8_t style, int& x, int& y, bool& lineEmpty);
+  void addRun(int x, int y, uint8_t style, const char* s, size_t len);
+
+  std::vector<VerseData> verses_;
+  std::vector<std::string> headingsBefore_;  // per verse, joined with '\n'
+  std::vector<std::string> colophons_;
+  std::string title_;
+  std::vector<Run> runs_;
+  std::vector<int32_t> verseY_;
+  std::string text_;
+  bool versePerLine_ = true;
+  int sizeIndex_ = 2;
+  int lineH_ = 50;
+  int left_ = 24, right_ = 696;
+  int contentH_ = 0;
+  // Fonts looked up once per layout (title, verse number, italic, regular), so
+  // drawing does no name lookups.
+  const lgfx::IFont* fonts_[4] = {nullptr, nullptr, nullptr, nullptr};
+};

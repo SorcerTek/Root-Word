@@ -1,0 +1,524 @@
+// Root Word - offline KJV Bible reader with Greek and Hebrew word study.
+//
+// Step 2: the reader. Pick a book and chapter, scroll through the text,
+// change the text size, switch to night mode. Root Word remembers where
+// you stopped reading.
+
+#include <M5Unified.h>
+#include <Preferences.h>
+
+#include "board.h"
+#include "boot.h"
+#include "fonts.h"
+#include "grid.h"
+#include "pack.h"
+#include "reader.h"
+#include "ui.h"
+
+#ifndef ROOTWORD_VERSION
+#define ROOTWORD_VERSION "dev"
+#endif
+
+namespace {
+
+enum class Screen { Reader, Books, Chapters, Message };
+
+enum ButtonId {
+  BTN_BOOKS = 1,
+  BTN_TITLE,
+  BTN_PREV,
+  BTN_NEXT,
+  BTN_SMALLER,
+  BTN_LARGER,
+  BTN_NIGHT,
+  BTN_BACK,
+};
+
+M5Canvas g_canvas(&M5.Display);
+Pack g_pack;
+Reader g_reader;
+Grid g_grid;
+Scroller g_scroll;
+Preferences g_prefs;
+
+Screen g_screen = Screen::Message;
+String g_message;
+bool g_tapToContinue = false;  // message screen: a tap opens the reader
+bool g_dirty = true;      // redraw the whole screen
+bool g_scrolled = false;  // only the scroll position changed
+int g_drawnScroll = 0;    // scroll position the canvas currently shows
+uint32_t g_lastFrameMs = 0;
+constexpr uint32_t FRAME_MS = 16;  // draw scrolling at a steady ~60 frames a second
+
+// Scroll timing, printed to the USB serial log once a second while scrolling.
+struct Perf {
+  uint32_t start = 0, frames = 0, drawUs = 0, drawMaxUs = 0, pushUs = 0, gapMaxMs = 0, lastFrame = 0;
+  uint32_t touchUpdates = 0, pixels = 0;
+  int lastTouchY = -1;
+} g_perf;
+
+void perfFrame(uint32_t us, int moved) {
+  uint32_t now = millis();
+  if (!g_perf.start) g_perf.start = now;
+  if (g_perf.lastFrame && now - g_perf.lastFrame > g_perf.gapMaxMs) g_perf.gapMaxMs = now - g_perf.lastFrame;
+  g_perf.lastFrame = now;
+  g_perf.frames++;
+  g_perf.drawUs += us;
+  if (us > g_perf.drawMaxUs) g_perf.drawMaxUs = us;
+  g_perf.pixels += std::abs(moved);
+}
+
+void perfReport() {
+  uint32_t now = millis();
+  // Touch reports: count each new finger position the panel gives us.
+  const auto& td = M5.Touch.getDetail();
+  if (td.isPressed() && td.y != g_perf.lastTouchY) {
+    g_perf.touchUpdates++;
+    g_perf.lastTouchY = td.y;
+  }
+  if (!g_perf.start || now - g_perf.start < 1000) {
+    if (g_perf.start && g_perf.lastFrame && now - g_perf.lastFrame > 300) g_perf = Perf();  // stopped
+    return;
+  }
+  uint32_t el = now - g_perf.start, f = g_perf.frames ? g_perf.frames : 1;
+  Serial.printf("[scroll] %u fps | draw avg %.1f ms max %.1f ms | push avg %.1f ms | longest gap %u ms | "
+                "touch %u/s | %u px/s\n",
+                (unsigned)(g_perf.frames * 1000 / el), g_perf.drawUs / 1000.0f / f, g_perf.drawMaxUs / 1000.0f,
+                g_perf.pushUs / 1000.0f / f, (unsigned)g_perf.gapMaxMs, (unsigned)(g_perf.touchUpdates * 1000 / el),
+                (unsigned)(g_perf.pixels * 1000 / el));
+  g_perf = Perf();
+  g_perf.lastTouchY = td.y;
+}
+
+int g_book = 42;     // John
+int g_chapter = 1;
+int g_size = rwfont::DEFAULT_BODY;
+bool g_night = false;
+int g_pickBook = 0;  // book shown in the chapter picker
+
+uint32_t g_saveAt = 0;  // when to write settings (0 = nothing pending)
+
+int W = 720, H = 1280;
+constexpr int BAR_H = 110;
+
+std::vector<Button> g_buttons;
+
+const Theme& theme() { return g_night ? THEME_NIGHT : THEME_DAY; }
+
+// ---------------------------------------------------------------- settings
+
+void loadSettings() {
+  g_prefs.begin("rootword", true);
+  g_book = g_prefs.getUChar("book", 42);
+  g_chapter = g_prefs.getUShort("chapter", 1);
+  g_size = g_prefs.getUChar("size", rwfont::DEFAULT_BODY);
+  g_night = g_prefs.getBool("night", false);
+  g_scroll.pos = g_prefs.getUInt("scroll", 0);
+  g_prefs.end();
+  if (g_book < 0 || g_book > 65) g_book = 42;
+  if (g_size < 0 || g_size >= rwfont::BODY_COUNT) g_size = rwfont::DEFAULT_BODY;
+}
+
+void saveSoon() { g_saveAt = millis() + 2000; }
+
+void saveNow() {
+  g_prefs.begin("rootword", false);
+  g_prefs.putUChar("book", g_book);
+  g_prefs.putUShort("chapter", g_chapter);
+  g_prefs.putUChar("size", g_size);
+  g_prefs.putBool("night", g_night);
+  g_prefs.putUInt("scroll", (uint32_t)g_scroll.pos);
+  g_prefs.end();
+  g_saveAt = 0;
+}
+
+// ---------------------------------------------------------------- screens
+
+void showMessage(const String& msg) {
+  g_message = msg;
+  g_screen = Screen::Message;
+  g_dirty = true;
+}
+
+void openChapter(int book, int chapter, int scrollTo = 0) {
+  if (!g_reader.load(g_pack, book, chapter)) {
+    showMessage("Could not read this chapter from the SD card.");
+    return;
+  }
+  g_book = book;
+  g_chapter = chapter;
+  g_reader.layout(g_canvas, W, g_size);
+  g_scroll.stop();
+  g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+  g_scroll.pos = scrollTo;
+  g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+  g_screen = Screen::Reader;
+  g_dirty = true;
+  saveSoon();
+}
+
+void stepChapter(int delta) {
+  int b = g_book, c = g_chapter + delta;
+  if (c < 1) {
+    if (b == 0) return;
+    b--;
+    c = g_pack.book(b).chapters;
+  } else if (c > g_pack.book(b).chapters) {
+    if (b == g_pack.bookCount() - 1) return;
+    b++;
+    c = 1;
+  }
+  openChapter(b, c);
+}
+
+void changeSize(int delta) {
+  int s = constrain(g_size + delta, 0, rwfont::BODY_COUNT - 1);
+  if (s == g_size) return;
+  int verse = g_reader.verseAt((int)g_scroll.pos);  // keep the same verse at the top
+  g_size = s;
+  g_reader.layout(g_canvas, W, g_size);
+  g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+  g_scroll.pos = verse == 0 ? 0 : g_reader.verseY(verse);
+  g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+  g_dirty = true;
+  saveSoon();
+}
+
+void openBooks() {
+  g_grid.clear();
+  g_grid.addHeader("Old Testament");
+  for (int i = 0; i < g_pack.bookCount(); i++) {
+    if (i == 39) g_grid.addHeader("New Testament");
+    g_grid.add(g_pack.book(i).shortName, i);
+  }
+  g_grid.layout(W, 4);
+  g_scroll.stop();
+  g_scroll.setMax(g_grid.contentHeight() - (H - BAR_H));
+  // Start with the current book in view.
+  g_scroll.pos = g_book >= 39 ? g_grid.contentHeight() - (H - BAR_H) : 0;
+  g_scroll.setMax(g_grid.contentHeight() - (H - BAR_H));
+  g_screen = Screen::Books;
+  g_dirty = true;
+}
+
+void openChapters(int book) {
+  g_pickBook = book;
+  const Book& b = g_pack.book(book);
+  if (b.chapters == 1) {  // Obadiah, Philemon, 2 John, 3 John, Jude
+    openChapter(book, 1);
+    return;
+  }
+  g_grid.clear();
+  for (int c = 1; c <= b.chapters; c++) g_grid.add(String(c), c);
+  g_grid.layout(W, 5);
+  g_scroll.stop();
+  g_scroll.pos = 0;
+  g_scroll.setMax(g_grid.contentHeight() - (H - BAR_H));
+  g_screen = Screen::Chapters;
+  g_dirty = true;
+}
+
+// ---------------------------------------------------------------- drawing
+
+void layoutButtons() {
+  g_buttons.clear();
+  int m = 14;
+  if (g_screen == Screen::Reader) {
+    g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BOOKS, "Books"});
+    g_buttons.push_back({(int16_t)(170 + 2 * m), (int16_t)m, (int16_t)(W - 170 - 3 * m), (int16_t)(BAR_H - 2 * m),
+                         BTN_TITLE, ""});
+    // Footer: ‹ Prev | A- | A+ | Night | Next ›
+    const int ids[] = {BTN_PREV, BTN_SMALLER, BTN_LARGER, BTN_NIGHT, BTN_NEXT};
+    const char* labels[] = {"‹ Prev", "A−", "A+", g_night ? "Day" : "Night", "Next ›"};
+    const int weights[] = {3, 2, 2, 3, 3};
+    int total = 13, avail = W - 6 * m, x = m, y = H - BAR_H + m;
+    for (int i = 0; i < 5; i++) {
+      int w = avail * weights[i] / total;
+      g_buttons.push_back({(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)(BAR_H - 2 * m), ids[i], labels[i]});
+      x += w + m;
+    }
+  } else if (g_screen == Screen::Books || g_screen == Screen::Chapters) {
+    g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK,
+                         g_screen == Screen::Chapters ? "‹ Books" : "‹ Back"});
+  }
+}
+
+void drawBar(int y, const Theme& t) {
+  g_canvas.fillRect(0, y, W, BAR_H, t.bar);
+  g_canvas.drawFastHLine(0, y == 0 ? BAR_H - 1 : y, W, t.line);
+}
+
+// Thin progress bar along the bottom of the header showing where you are in the chapter.
+void drawProgress(const Theme& t) {
+  g_canvas.fillRect(0, BAR_H - 4, W, 3, t.bar);
+  g_canvas.drawFastHLine(0, BAR_H - 1, W, t.line);
+  if (g_scroll.max() > 0) {
+    int w = (int)(W * g_scroll.pos / g_scroll.max());
+    g_canvas.fillRect(0, BAR_H - 4, w, 4, t.verseNum);
+  }
+}
+
+void drawCentered(const String& s, int y, const lgfx::IFont* f, uint32_t color) {
+  g_canvas.setFont(f);
+  g_canvas.setTextColor(color);
+  g_canvas.setTextDatum(textdatum_t::middle_center);
+  g_canvas.drawString(s.c_str(), W / 2, y);
+  g_canvas.setTextDatum(textdatum_t::top_left);
+}
+
+// Word-wrap a message in the middle of the screen.
+void drawMessage(const Theme& t) {
+  g_canvas.fillScreen(t.bg);
+  drawCentered("Root Word", H / 3, rwfont::bold(40), t.verseNum);
+  const lgfx::IFont* f = rwfont::body(1, rwfont::REGULAR);
+  g_canvas.setFont(f);
+  g_canvas.setTextColor(t.text);
+  int y = H / 3 + 80, left = W / 12, right = W - W / 12, x = left, lh = 46;
+  String word;
+  String msg = g_message + " ";
+  for (size_t i = 0; i < msg.length(); i++) {
+    char ch = msg[i];
+    if (ch == ' ' || ch == '\n') {
+      int w = g_canvas.textWidth(word.c_str());
+      if (x + w > right && x > left) {
+        x = left;
+        y += lh;
+      }
+      g_canvas.drawString(word.c_str(), x, y);
+      x += w + g_canvas.textWidth(" ");
+      if (ch == '\n') {
+        x = left;
+        y += lh;
+      }
+      word = "";
+    } else {
+      word += ch;
+    }
+  }
+  drawCentered(String("Version ") + ROOTWORD_VERSION + "  ·  " + board::name(), H - 80, rwfont::bold(22),
+               t.heading);
+}
+
+void render() {
+  const Theme& t = theme();
+  layoutButtons();
+  if (g_screen == Screen::Message) {
+    drawMessage(t);
+  } else if (g_screen == Screen::Reader) {
+    g_canvas.fillScreen(t.bg);
+    g_reader.render(g_canvas, t, BAR_H, H - 2 * BAR_H, (int)g_scroll.pos);
+    drawBar(0, t);
+    drawBar(H - BAR_H, t);
+    for (auto& b : g_buttons) {
+      if (b.id == BTN_TITLE) {
+        String title = g_pack.book(g_book).name + " " + String(g_chapter);
+        g_canvas.setFont(rwfont::bold(36));
+        g_canvas.setTextColor(t.barText);
+        g_canvas.setTextDatum(textdatum_t::middle_center);
+        g_canvas.drawString(title.c_str(), b.x + b.w / 2, b.y + b.h / 2);
+        g_canvas.setTextDatum(textdatum_t::top_left);
+      } else {
+        drawButton(g_canvas, b, t, rwfont::bold(30));
+      }
+    }
+    drawProgress(t);
+  } else {
+    g_canvas.fillScreen(t.bg);
+    int selected = g_screen == Screen::Books ? g_book : (g_pickBook == g_book ? g_chapter : -1);
+    g_grid.render(g_canvas, t, BAR_H, H - BAR_H, (int)g_scroll.pos, selected);
+    drawBar(0, t);
+    String title = g_screen == Screen::Books ? String("Choose a book") : g_pack.book(g_pickBook).name;
+    g_canvas.setFont(rwfont::bold(36));
+    g_canvas.setTextColor(t.barText);
+    g_canvas.setTextDatum(textdatum_t::middle_center);
+    g_canvas.drawString(title.c_str(), (W + 200) / 2, BAR_H / 2);
+    g_canvas.setTextDatum(textdatum_t::top_left);
+    for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+  }
+  g_canvas.pushSprite(0, 0);
+  g_drawnScroll = (int)g_scroll.pos;
+  g_dirty = false;
+  g_scrolled = false;
+}
+
+// Scrolling the reader: move what is already drawn and draw only the rows that
+// scrolled into view, instead of redrawing every line of text each frame.
+void renderScroll() {
+  g_scrolled = false;
+  int top = BAR_H, viewH = H - 2 * BAR_H;
+  int s = (int)g_scroll.pos;
+  int d = s - g_drawnScroll;
+  if (d == 0) return;
+  if (g_screen != Screen::Reader || std::abs(d) >= viewH) {
+    render();
+    return;
+  }
+  const Theme& t = theme();
+  g_canvas.setScrollRect(0, top, W, viewH, t.bg);
+  g_canvas.scroll(0, -d);
+  g_canvas.clearScrollRect();
+  int stripTop = d > 0 ? top + viewH - d : top, stripH = std::abs(d);
+  g_canvas.fillRect(0, stripTop, W, stripH, t.bg);
+  g_reader.render(g_canvas, t, top, viewH, s, stripTop, stripH);
+  drawProgress(t);
+  // Send only the rows that changed (progress line + text area), not the whole screen.
+  uint32_t p0 = micros();
+  int y0 = BAR_H - 4;
+  M5.Display.setClipRect(0, y0, W, top + viewH - y0);
+  g_canvas.pushSprite(0, 0);
+  M5.Display.clearClipRect();
+  g_perf.pushUs += micros() - p0;
+  g_drawnScroll = s;
+}
+
+// ---------------------------------------------------------------- input
+
+void onButton(int id) {
+  switch (id) {
+    case BTN_BOOKS: openBooks(); break;
+    case BTN_TITLE: openChapters(g_book); break;
+    case BTN_PREV: stepChapter(-1); break;
+    case BTN_NEXT: stepChapter(+1); break;
+    case BTN_SMALLER: changeSize(-1); break;
+    case BTN_LARGER: changeSize(+1); break;
+    case BTN_NIGHT:
+      g_night = !g_night;
+      g_dirty = true;
+      saveSoon();
+      break;
+    case BTN_BACK:
+      if (g_screen == Screen::Chapters) {
+        openBooks();
+      } else {
+        openChapter(g_book, g_chapter, (int)g_scroll.pos);
+      }
+      break;
+  }
+}
+
+void handleInput() {
+  Tap tap;
+  int top = BAR_H;
+  int bottom = g_screen == Screen::Reader ? H - BAR_H : H;
+  if (g_scroll.update(tap, top, bottom)) {
+    g_scrolled = true;
+    if (g_screen == Screen::Reader) saveSoon();
+  }
+  if (!tap.happened) return;
+  if (g_screen == Screen::Message) {
+    if (g_tapToContinue) {
+      g_tapToContinue = false;
+      openChapter(g_book, g_chapter, (int)g_scroll.pos);
+    }
+    return;
+  }
+  for (auto& b : g_buttons) {
+    if (b.contains(tap.x, tap.y)) {
+      onButton(b.id);
+      return;
+    }
+  }
+  if (tap.y < top || tap.y >= bottom) return;
+  if (g_screen == Screen::Books) {
+    int id = g_grid.hit(tap.x, tap.y, top, (int)g_scroll.pos);
+    if (id >= 0) openChapters(id);
+  } else if (g_screen == Screen::Chapters) {
+    int id = g_grid.hit(tap.x, tap.y, top, (int)g_scroll.pos);
+    if (id >= 1) {
+      int restore = (g_pickBook == g_book && id == g_chapter) ? (int)g_scroll.pos : 0;
+      openChapter(g_pickBook, id, g_pickBook == g_book && id == g_chapter ? restore : 0);
+    }
+  }
+}
+
+}  // namespace
+
+void setup() {
+  board::begin();
+  W = M5.Display.width();
+  H = M5.Display.height();
+
+  g_canvas.setColorDepth(16);
+  g_canvas.setPsram(true);
+  if (!g_canvas.createSprite(W, H)) {
+    M5.Display.fillScreen(TFT_BLACK);
+    M5.Display.setTextColor(TFT_WHITE);
+    M5.Display.drawString("Root Word: not enough memory for the screen buffer", 20, 20);
+    while (true) delay(1000);
+  }
+
+  // Simple boot screen with the built-in font, until the SD card is open.
+  g_canvas.fillScreen(0x02070Eu);
+  g_canvas.setFont(&lgfx::fonts::DejaVu40);
+  g_canvas.setTextColor(0xC9A36Bu);
+  g_canvas.setTextDatum(textdatum_t::middle_center);
+  g_canvas.drawString("Root Word", W / 2, H / 2 - 30);
+  g_canvas.setFont(&lgfx::fonts::DejaVu18);
+  g_canvas.setTextColor(0x8A8070u);
+  g_canvas.drawString("Opening the SD card...", W / 2, H / 2 + 30);
+  g_canvas.setTextDatum(textdatum_t::top_left);
+  g_canvas.pushSprite(0, 0);
+
+  loadSettings();
+
+  fs::FS* sd = board::mountSD();
+  if (!sd) {
+    showMessage("No SD card found. Insert a FAT32 microSD card that has the rootword folder on it, then restart.");
+    return;
+  }
+  // Boot animation (rootword/boot on the SD card). A tap skips it.
+  bool haveBoot = bootscreen::begin(*sd, "/rootword");
+  if (haveBoot) bootscreen::playAnimation(g_canvas);
+
+  if (!g_pack.open(*sd)) {
+    showMessage(g_pack.error() + " Copy the rootword folder to the root of the SD card, then restart.");
+    return;
+  }
+  int saved = (int)g_scroll.pos;
+  if (g_chapter < 1 || g_chapter > g_pack.book(g_book).chapters) g_chapter = 1;
+
+  if (!rwfont::begin(*sd, g_pack.root())) {
+    // Keep going with the built-in font, but say what is missing.
+    Serial.printf("Root Word: %s\n", rwfont::error().c_str());
+    showMessage("The smooth fonts were not found (" + rwfont::error() +
+                "). Copy the fonts folder into the rootword folder on the SD card, then restart. "
+                "Tap anywhere to read with the basic font for now.");
+    g_tapToContinue = true;
+    return;
+  }
+  Serial.printf("Root Word %s: fonts loaded, SD mode %s\n", ROOTWORD_VERSION, board::sdMode());
+  if (haveBoot) {
+    // Hold the logo for a moment (a tap moves on straight away).
+    bootscreen::showLogo(g_canvas, "Version " ROOTWORD_VERSION);
+    uint32_t until = millis() + 1500;
+    while (millis() < until) {
+      M5.update();
+      if (M5.Touch.getDetail().wasPressed()) break;
+      delay(10);
+    }
+    // Let go of that touch so it doesn't count as a tap in the reader.
+    while (M5.Touch.getDetail().isPressed()) {
+      M5.update();
+      delay(10);
+    }
+  }
+  openChapter(g_book, g_chapter, saved);
+}
+
+void loop() {
+  M5.update();
+  handleInput();
+  if (g_dirty) {
+    render();
+    g_lastFrameMs = millis();
+  } else if (g_scrolled && millis() - g_lastFrameMs >= FRAME_MS) {
+    g_lastFrameMs = millis();
+    int before = g_drawnScroll;
+    uint32_t t0 = micros();
+    renderScroll();
+    perfFrame(micros() - t0, g_drawnScroll - before);
+  }
+  perfReport();
+  if (g_saveAt && millis() > g_saveAt) saveNow();
+  delay(g_scroll.moving() ? 1 : 10);
+}

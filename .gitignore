@@ -1,0 +1,19 @@
+# macOS
+.DS_Store
+
+# PlatformIO build output
+firmware/.pio/
+firmware/dist/
+*.bin
+
+# Generated SD card data (rebuild with tools/, or download from a release)
+rootword/
+sdcard/
+*.zip
+
+# Python
+__pycache__/
+*.pyc
+
+# Scratch
+*.diff

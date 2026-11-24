@@ -1,0 +1,132 @@
+// Root Word - shared UI pieces: colours, buttons and touch scrolling.
+#pragma once
+
+#include <M5Unified.h>
+
+#include <cmath>
+
+// Colours are 24-bit RGB (uint32_t), which M5GFX treats as RGB888.
+struct Theme {
+  uint32_t bg, text, italic, red, verseNum, heading, bar, barText, button, buttonText, line;
+};
+
+constexpr Theme THEME_DAY = {
+    0xFBF8F1u,  // bg: warm paper
+    0x232323u,  // text
+    0x4A4A4Au,  // italic (translators' added words)
+    0xB3261Eu,  // words of Jesus
+    0xA0522Du,  // verse numbers
+    0x6B5E4Bu,  // Psalm titles, colophons
+    0xEFE6D3u,  // header / footer bars
+    0x3A3226u,  // bar text
+    0xFFFFFFu,  // button
+    0x3A3226u,  // button text
+    0xD8CDB6u,  // separators
+};
+
+constexpr Theme THEME_NIGHT = {
+    0x121212u, 0xDCDCDCu, 0xB5B5B5u, 0xEF7B73u, 0xD4A373u, 0xA89F91u,
+    0x1E1E1Eu, 0xE0D6C2u, 0x2C2C2Cu, 0xE0D6C2u, 0x333333u,
+};
+
+struct Button {
+  int16_t x = 0, y = 0, w = 0, h = 0;
+  int id = 0;
+  String label;
+  bool contains(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
+};
+
+inline void drawButton(M5Canvas& c, const Button& b, const Theme& t, const lgfx::IFont* font) {
+  c.fillRoundRect(b.x, b.y, b.w, b.h, 14, t.button);
+  c.drawRoundRect(b.x, b.y, b.w, b.h, 14, t.line);
+  c.setFont(font);
+  c.setTextColor(t.buttonText);
+  c.setTextDatum(textdatum_t::middle_center);
+  c.drawString(b.label.c_str(), b.x + b.w / 2, b.y + b.h / 2);
+  c.setTextDatum(textdatum_t::top_left);
+}
+
+struct Tap {
+  bool happened = false;
+  int x = 0, y = 0;
+};
+
+// Finger scrolling with a little momentum. Only touches that start inside
+// [top, bottom) scroll; a touch that does not move is reported as a tap.
+class Scroller {
+ public:
+  float pos = 0;
+
+  void setMax(int m) {
+    max_ = m < 0 ? 0 : m;
+    clamp();
+  }
+  int max() const { return max_; }
+  void stop() { vel_ = 0; }
+  bool moving() const { return down_ || std::fabs(vel_) > 0.05f; }
+
+  // Returns true if the scroll position changed.
+  bool update(Tap& tap, int top, int bottom) {
+    const auto& t = M5.Touch.getDetail();
+    uint32_t now = millis();
+    float before = pos;
+    bool pressed = t.isPressed();
+    if (pressed && !down_) {
+      down_ = true;
+      dragging_ = false;
+      startX_ = t.x;
+      startY_ = t.y;
+      lastY_ = t.y;
+      lastMs_ = now;
+      vel_ = 0;
+      inArea_ = t.y >= top && t.y < bottom;
+    } else if (pressed && down_) {
+      int dy = t.y - lastY_;
+      if (!dragging_ && std::abs(t.y - startY_) > 16) {
+        dragging_ = true;
+        dy = t.y - startY_;  // catch up the distance moved before the drag was recognised
+      }
+      if (dragging_ && inArea_) {
+        pos -= dy;
+        uint32_t dt = now - lastMs_;
+        if (dt > 0) vel_ = 0.7f * vel_ + 0.3f * (-(float)dy / dt);  // px per ms
+      }
+      lastY_ = t.y;
+      lastMs_ = now;
+    } else if (!pressed && down_) {
+      down_ = false;
+      if (!dragging_) {
+        tap.happened = true;
+        tap.x = startX_;
+        tap.y = startY_;
+        vel_ = 0;
+      }
+      lastMs_ = now;
+    } else if (std::fabs(vel_) > 0.05f) {
+      uint32_t dt = now - lastMs_;
+      if (dt > 40) dt = 40;
+      pos += vel_ * dt;
+      vel_ *= std::pow(0.996f, (float)dt);
+      lastMs_ = now;
+    }
+    clamp();
+    return pos != before;
+  }
+
+ private:
+  void clamp() {
+    if (pos < 0) {
+      pos = 0;
+      vel_ = 0;
+    }
+    if (pos > max_) {
+      pos = max_;
+      vel_ = 0;
+    }
+  }
+  int max_ = 0;
+  bool down_ = false, dragging_ = false, inArea_ = false;
+  int startX_ = 0, startY_ = 0, lastY_ = 0;
+  uint32_t lastMs_ = 0;
+  float vel_ = 0;
+};
