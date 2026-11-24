@@ -6,6 +6,8 @@
 
 #include <M5Unified.h>
 #include <Preferences.h>
+#include <esp_lcd_mipi_dsi.h>
+#include <lgfx/v1/platforms/esp32p4/Panel_DSI.hpp>
 
 #include "board.h"
 #include "boot.h"
@@ -13,7 +15,9 @@
 #include "grid.h"
 #include "pack.h"
 #include "reader.h"
+#include "screen.h"
 #include "ui.h"
+#include "usbdisk.h"
 
 #ifndef ROOTWORD_VERSION
 #define ROOTWORD_VERSION "dev"
@@ -21,7 +25,7 @@
 
 namespace {
 
-enum class Screen { Reader, Books, Chapters, Message };
+enum class Screen { Reader, Books, Chapters, Message, Usb };
 
 enum ButtonId {
   BTN_BOOKS = 1,
@@ -32,9 +36,16 @@ enum ButtonId {
   BTN_LARGER,
   BTN_NIGHT,
   BTN_BACK,
+  BTN_USB,
+  BTN_USB_DONE,
 };
 
 M5Canvas g_canvas(&M5.Display);
+// The reader's text area, kept as a ring: screen row BAR_H + i shows row
+// (i + g_ring) % height of this canvas. Scrolling moves g_ring and draws only the
+// rows that come into view, so nothing already drawn has to be moved.
+M5Canvas g_text(&M5.Display);
+int g_ring = 0;
 Pack g_pack;
 Reader g_reader;
 Grid g_grid;
@@ -48,24 +59,85 @@ bool g_dirty = true;      // redraw the whole screen
 bool g_scrolled = false;  // only the scroll position changed
 int g_drawnScroll = 0;    // scroll position the canvas currently shows
 uint32_t g_lastFrameMs = 0;
-constexpr uint32_t FRAME_MS = 16;  // draw scrolling at a steady ~60 frames a second
+constexpr uint32_t FRAME_MS = 16;  // used only if the screen's refresh signal is not available
 
-// Scroll timing, printed to the USB serial log once a second while scrolling.
+// ---------------------------------------------------------------- screen refresh sync
+// The Tab5 screen shows its one frame buffer directly, so copying a new picture in
+// while the screen is half-way through showing the old one gives a visible tear,
+// and copying at times unrelated to the screen's refresh gives uneven motion.
+// The DSI driver tells us each time a refresh finishes: copy right after that.
+namespace vsync {
+SemaphoreHandle_t g_sem = nullptr;
+volatile uint32_t g_count = 0;
+
+// Panel_DSI keeps its esp_lcd handle protected; this reads it.
+struct PanelAccess : lgfx::Panel_DSI {
+  static esp_lcd_panel_handle_t handle(lgfx::Panel_DSI* p) { return static_cast<PanelAccess*>(p)->_disp_panel_handle; }
+};
+
+bool IRAM_ATTR onRefresh(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void*) {
+  g_count++;
+  BaseType_t woke = pdFALSE;
+  xSemaphoreGiveFromISR(g_sem, &woke);
+  return woke == pdTRUE;
+}
+
+bool begin() {
+  auto* panel = static_cast<lgfx::Panel_DSI*>(M5.Display.getPanel());
+  esp_lcd_panel_handle_t h = panel ? PanelAccess::handle(panel) : nullptr;
+  if (!h) return false;
+  g_sem = xSemaphoreCreateBinary();
+  esp_lcd_dpi_panel_event_callbacks_t cbs = {};
+  cbs.on_refresh_done = onRefresh;
+  if (esp_lcd_dpi_panel_register_event_callbacks(h, &cbs, nullptr) != ESP_OK) {
+    vSemaphoreDelete(g_sem);
+    g_sem = nullptr;
+    return false;
+  }
+  return true;
+}
+
+bool available() { return g_sem != nullptr; }
+
+// Wait for the next refresh to finish (gives up after 30 ms). If the signal
+// never arrives, stop waiting for it and fall back to a 16 ms timer.
+int g_misses = 0;
+void wait() {
+  if (!g_sem) return;
+  xSemaphoreTake(g_sem, 0);  // forget a refresh that already happened
+  if (xSemaphoreTake(g_sem, pdMS_TO_TICKS(30)) == pdTRUE) {
+    g_misses = 0;
+  } else if (++g_misses >= 3) {
+    g_sem = nullptr;
+    usbdisk::log("Root Word: no refresh signal from the screen, using a timer");
+  }
+}
+}  // namespace vsync
+
+// ---------------------------------------------------------------- scroll timing
+// Measured once a second while scrolling; shown small in the header and printed
+// to the USB serial log.
 struct Perf {
-  uint32_t start = 0, frames = 0, drawUs = 0, drawMaxUs = 0, pushUs = 0, gapMaxMs = 0, lastFrame = 0;
-  uint32_t touchUpdates = 0, pixels = 0;
+  uint32_t start = 0, frames = 0, drawUs = 0, drawMaxUs = 0, waitUs = 0, gapMaxMs = 0, lastFrame = 0;
+  uint32_t scrollUs = 0, textUs = 0, pushUs = 0, pushMaxUs = 0, pixels = 0, full = 0;
+  uint32_t touchUpdates = 0, refreshStart = 0;
   int lastTouchY = -1;
 } g_perf;
+String g_perfText;
+bool g_perfChanged = false;
 
-void perfFrame(uint32_t us, int moved) {
+void perfFrame(uint32_t drawUs, uint32_t waitUs) {
   uint32_t now = millis();
-  if (!g_perf.start) g_perf.start = now;
+  if (!g_perf.start) {
+    g_perf.start = now;
+    g_perf.refreshStart = vsync::g_count;
+  }
   if (g_perf.lastFrame && now - g_perf.lastFrame > g_perf.gapMaxMs) g_perf.gapMaxMs = now - g_perf.lastFrame;
   g_perf.lastFrame = now;
   g_perf.frames++;
-  g_perf.drawUs += us;
-  if (us > g_perf.drawMaxUs) g_perf.drawMaxUs = us;
-  g_perf.pixels += std::abs(moved);
+  g_perf.drawUs += drawUs;
+  g_perf.waitUs += waitUs;
+  if (drawUs > g_perf.drawMaxUs) g_perf.drawMaxUs = drawUs;
 }
 
 void perfReport() {
@@ -81,11 +153,18 @@ void perfReport() {
     return;
   }
   uint32_t el = now - g_perf.start, f = g_perf.frames ? g_perf.frames : 1;
-  Serial.printf("[scroll] %u fps | draw avg %.1f ms max %.1f ms | push avg %.1f ms | longest gap %u ms | "
-                "touch %u/s | %u px/s\n",
-                (unsigned)(g_perf.frames * 1000 / el), g_perf.drawUs / 1000.0f / f, g_perf.drawMaxUs / 1000.0f,
-                g_perf.pushUs / 1000.0f / f, (unsigned)g_perf.gapMaxMs, (unsigned)(g_perf.touchUpdates * 1000 / el),
-                (unsigned)(g_perf.pixels * 1000 / el));
+  char buf[160];
+  snprintf(buf, sizeof(buf), "%u fps  draw %.1f/%.1f ms  wait %.1f ms  gap %u ms  touch %u/s  screen %u Hz",
+           (unsigned)(g_perf.frames * 1000 / el), g_perf.drawUs / 1000.0f / f, g_perf.drawMaxUs / 1000.0f,
+           g_perf.waitUs / 1000.0f / f, (unsigned)g_perf.gapMaxMs, (unsigned)(g_perf.touchUpdates * 1000 / el),
+           vsync::available() ? (unsigned)((vsync::g_count - g_perf.refreshStart) * 1000 / el) : 0u);
+#ifdef ROOTWORD_PERF_OVERLAY  // build with -DROOTWORD_PERF_OVERLAY to show timing in the header
+  g_perfText = buf;
+  g_perfChanged = true;
+#endif
+  usbdisk::log("[scroll] %s | shift %.1f text %.1f copy %.1f (max %.1f) ms | %u px/s | %u full redraws", buf,
+               g_perf.scrollUs / 1000.0f / f, g_perf.textUs / 1000.0f / f, g_perf.pushUs / 1000.0f / f,
+               g_perf.pushMaxUs / 1000.0f, (unsigned)(g_perf.pixels * 1000 / el), (unsigned)g_perf.full);
   g_perf = Perf();
   g_perf.lastTouchY = td.y;
 }
@@ -240,6 +319,10 @@ void layoutButtons() {
   } else if (g_screen == Screen::Books || g_screen == Screen::Chapters) {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK,
                          g_screen == Screen::Chapters ? "‹ Books" : "‹ Back"});
+    if (g_screen == Screen::Books)
+      g_buttons.push_back({(int16_t)(W - m - 150), (int16_t)m, 150, (int16_t)(BAR_H - 2 * m), BTN_USB, "USB"});
+  } else if (g_screen == Screen::Usb) {
+    g_buttons.push_back({(int16_t)(W / 2 - 150), (int16_t)(H - 220), 300, 100, BTN_USB_DONE, "Done"});
   }
 }
 
@@ -256,6 +339,18 @@ void drawProgress(const Theme& t) {
     int w = (int)(W * g_scroll.pos / g_scroll.max());
     g_canvas.fillRect(0, BAR_H - 4, w, 4, t.verseNum);
   }
+}
+
+// Small timing readout in the bottom-right corner of the header (diagnostic builds).
+void drawPerf(const Theme& t) {
+  g_canvas.fillRect(184, BAR_H - 24, W - 184, 20, t.bar);
+  if (g_perfText.isEmpty()) return;
+  g_canvas.setFont(rwfont::bold(16));
+  g_canvas.setTextColor(t.heading);
+  g_canvas.setTextDatum(textdatum_t::bottom_right);
+  g_canvas.drawString(g_perfText.c_str(), W - 10, BAR_H - 6);
+  g_canvas.setTextDatum(textdatum_t::top_left);
+  g_perfChanged = false;
 }
 
 void drawCentered(const String& s, int y, const lgfx::IFont* f, uint32_t color) {
@@ -299,14 +394,61 @@ void drawMessage(const Theme& t) {
                t.heading);
 }
 
+// Where each screen row comes from: the text ring for the reader's text area,
+// otherwise the full-screen canvas.
+const uint16_t* rowSource(int y, void*) {
+  if (g_screen == Screen::Reader && y >= BAR_H && y < H - BAR_H) {
+    int viewH = H - 2 * BAR_H;
+    return (const uint16_t*)g_text.getBuffer() + ((y - BAR_H + g_ring) % viewH) * W;
+  }
+  return (const uint16_t*)g_canvas.getBuffer() + y * W;
+}
+
+// Copy screen rows [y0, y1) to the screen.
+void present(int y0, int y1) {
+  if (screen::direct()) {
+    if (g_screen != Screen::Reader) {
+      screen::present(y0, y1, rowSource, nullptr);
+      return;
+    }
+    // Reader: the bars come from the canvas, the text area from the ring, which
+    // is copied as at most two blocks (before and after the ring wraps).
+    int top = BAR_H, bottom = H - BAR_H, viewH = bottom - top;
+    if (y0 < top) screen::present(y0, std::min(y1, top), rowSource, nullptr);
+    int a = std::max(y0, top), b = std::min(y1, bottom);
+    const uint16_t* ring = (const uint16_t*)g_text.getBuffer();
+    while (a < b) {
+      int r = (a - top + g_ring) % viewH;
+      int n = std::min(b - a, viewH - r);
+      screen::copyRows(ring, viewH, r, n, a);
+      a += n;
+    }
+    if (y1 > bottom) screen::present(std::max(y0, bottom), y1, rowSource, nullptr);
+    return;
+  }
+  // Fallback: assemble the rows in the canvas and let M5GFX copy them.
+  if (g_screen == Screen::Reader) {
+    for (int y = std::max(y0, BAR_H); y < std::min(y1, H - BAR_H); y++)
+      memcpy((uint16_t*)g_canvas.getBuffer() + y * W, rowSource(y, nullptr), W * 2);
+  }
+  M5.Display.setClipRect(0, y0, W, y1 - y0);
+  g_canvas.pushSprite(0, 0);
+  M5.Display.clearClipRect();
+}
+
 void render() {
   const Theme& t = theme();
   layoutButtons();
   if (g_screen == Screen::Message) {
     drawMessage(t);
+  } else if (g_screen == Screen::Usb) {
+    drawMessage(t);
+    for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(36));
   } else if (g_screen == Screen::Reader) {
     g_canvas.fillScreen(t.bg);
-    g_reader.render(g_canvas, t, BAR_H, H - 2 * BAR_H, (int)g_scroll.pos);
+    g_ring = 0;
+    g_text.fillScreen(t.bg);
+    g_reader.render(g_text, t, 0, H - 2 * BAR_H, (int)g_scroll.pos);
     drawBar(0, t);
     drawBar(H - BAR_H, t);
     for (auto& b : g_buttons) {
@@ -321,6 +463,7 @@ void render() {
         drawButton(g_canvas, b, t, rwfont::bold(30));
       }
     }
+    drawPerf(t);
     drawProgress(t);
   } else {
     g_canvas.fillScreen(t.bg);
@@ -331,11 +474,11 @@ void render() {
     g_canvas.setFont(rwfont::bold(36));
     g_canvas.setTextColor(t.barText);
     g_canvas.setTextDatum(textdatum_t::middle_center);
-    g_canvas.drawString(title.c_str(), (W + 200) / 2, BAR_H / 2);
+    g_canvas.drawString(title.c_str(), g_screen == Screen::Books ? (W + 34) / 2 : (W + 200) / 2, BAR_H / 2);
     g_canvas.setTextDatum(textdatum_t::top_left);
     for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
   }
-  g_canvas.pushSprite(0, 0);
+  present(0, H);
   g_drawnScroll = (int)g_scroll.pos;
   g_dirty = false;
   g_scrolled = false;
@@ -343,35 +486,114 @@ void render() {
 
 // Scrolling the reader: move what is already drawn and draw only the rows that
 // scrolled into view, instead of redrawing every line of text each frame.
+uint32_t g_lastWaitUs = 0;
+
 void renderScroll() {
   g_scrolled = false;
+  g_lastWaitUs = 0;
   int top = BAR_H, viewH = H - 2 * BAR_H;
   int s = (int)g_scroll.pos;
   int d = s - g_drawnScroll;
   if (d == 0) return;
   if (g_screen != Screen::Reader || std::abs(d) >= viewH) {
+    if (g_screen == Screen::Reader) g_perf.full++;
     render();
     return;
   }
   const Theme& t = theme();
-  g_canvas.setScrollRect(0, top, W, viewH, t.bg);
-  g_canvas.scroll(0, -d);
-  g_canvas.clearScrollRect();
-  int stripTop = d > 0 ? top + viewH - d : top, stripH = std::abs(d);
-  g_canvas.fillRect(0, stripTop, W, stripH, t.bg);
-  g_reader.render(g_canvas, t, top, viewH, s, stripTop, stripH);
+  g_perf.pixels += std::abs(d);
+  uint32_t a = micros();
+  // Move the ring by d rows, then draw the rows that came into view.
+  g_ring = ((g_ring + d) % viewH + viewH) % viewH;
+  uint32_t b = micros();
+  int first = d > 0 ? viewH - d : 0, count = std::abs(d);  // text-area rows to draw
+  while (count > 0) {
+    int r0 = (first + g_ring) % viewH;
+    int n = std::min(count, viewH - r0);  // stop at the end of the ring
+    g_text.fillRect(0, r0, W, n, t.bg);
+    g_reader.render(g_text, t, r0 - first, viewH, s, r0, n);
+    first += n;
+    count -= n;
+  }
+  g_perf.scrollUs += b - a;
+  g_perf.textUs += micros() - b;
+  if (g_perfChanged) drawPerf(t);
   drawProgress(t);
-  // Send only the rows that changed (progress line + text area), not the whole screen.
-  uint32_t p0 = micros();
-  int y0 = BAR_H - 4;
-  M5.Display.setClipRect(0, y0, W, top + viewH - y0);
-  g_canvas.pushSprite(0, 0);
-  M5.Display.clearClipRect();
-  g_perf.pushUs += micros() - p0;
+  // Copy to the screen just after it finishes a refresh, and only the rows that
+  // changed (timing readout, progress line, text area).
+  uint32_t w0 = micros();
+  vsync::wait();
+  g_lastWaitUs = micros() - w0;
+  uint32_t c = micros();
+  present(BAR_H - 24, top + viewH);
+  uint32_t pu = micros() - c;
+  g_perf.pushUs += pu;
+  if (pu > g_perf.pushMaxUs) g_perf.pushMaxUs = pu;
   g_drawnScroll = s;
 }
 
 // ---------------------------------------------------------------- input
+
+// ---------------------------------------------------------------- USB drive mode
+
+const char* USB_WAITING =
+    "Connect the Tab5's USB-C port to your computer. The SD card will show up there as a drive.\n\n"
+    "Copy your files, then eject the drive on the computer. Root Word goes back to reading by itself.";
+const char* USB_CONNECTED =
+    "The SD card is open on your computer.\n\n"
+    "When you have finished copying, eject the drive on the computer before unplugging. "
+    "Root Word goes back to reading by itself.";
+
+bool g_usbUsed = false;
+
+void openUsb() {
+  g_scroll.stop();
+  g_scroll.pos = 0;
+  g_scroll.setMax(0);
+  g_screen = Screen::Usb;
+  if (usbdisk::start()) {
+    g_usbUsed = false;
+    g_message = USB_WAITING;
+  } else {
+    g_message = String(usbdisk::status()) + " Tap Done to go back.";
+  }
+  g_dirty = true;
+}
+
+// Leave USB drive mode: stop showing the card, then mount it again so Root Word
+// sees whatever the computer changed.
+void closeUsb() {
+  usbdisk::stop();
+  delay(200);
+  fs::FS* sd = board::remountSD();
+  if (!sd) {
+    delay(500);  // one more try before giving up
+    sd = board::remountSD();
+  }
+  usbdisk::log("USB drive closed, SD card %s", sd ? board::sdMode() : "not mounted");
+  if (!sd) {
+    showMessage("The SD card could not be opened again. Restart the Tab5.");
+    return;
+  }
+  if (!g_pack.open(*sd)) {
+    showMessage(g_pack.error() + " Copy the rootword folder to the root of the SD card, then restart.");
+    return;
+  }
+  openChapter(g_book, g_chapter);
+}
+
+void updateUsb() {
+  if (g_screen != Screen::Usb) return;
+  if (usbdisk::ejected()) {
+    closeUsb();
+    return;
+  }
+  if (usbdisk::used() && !g_usbUsed) {
+    g_usbUsed = true;
+    g_message = USB_CONNECTED;
+    g_dirty = true;
+  }
+}
 
 void onButton(int id) {
   switch (id) {
@@ -386,6 +608,8 @@ void onButton(int id) {
       g_dirty = true;
       saveSoon();
       break;
+    case BTN_USB: openUsb(); break;
+    case BTN_USB_DONE: closeUsb(); break;
     case BTN_BACK:
       if (g_screen == Screen::Chapters) {
         openBooks();
@@ -435,12 +659,16 @@ void handleInput() {
 
 void setup() {
   board::begin();
+  bool synced = vsync::begin();
+  bool fastCopy = screen::begin();
   W = M5.Display.width();
   H = M5.Display.height();
 
   g_canvas.setColorDepth(16);
   g_canvas.setPsram(true);
-  if (!g_canvas.createSprite(W, H)) {
+  g_text.setColorDepth(16);
+  g_text.setPsram(true);
+  if (!g_canvas.createSprite(W, H) || !g_text.createSprite(W, H - 2 * BAR_H)) {
     M5.Display.fillScreen(TFT_BLACK);
     M5.Display.setTextColor(TFT_WHITE);
     M5.Display.drawString("Root Word: not enough memory for the screen buffer", 20, 20);
@@ -462,6 +690,7 @@ void setup() {
   loadSettings();
 
   fs::FS* sd = board::mountSD();
+  usbdisk::begin();  // USB-C: serial log + (empty) drive
   if (!sd) {
     showMessage("No SD card found. Insert a FAT32 microSD card that has the rootword folder on it, then restart.");
     return;
@@ -486,7 +715,9 @@ void setup() {
     g_tapToContinue = true;
     return;
   }
-  Serial.printf("Root Word %s: fonts loaded, SD mode %s\n", ROOTWORD_VERSION, board::sdMode());
+  usbdisk::log("Root Word %s: fonts loaded, SD mode %s, refresh sync %s, fast copy %s (rotation %d, %s)",
+               ROOTWORD_VERSION, board::sdMode(), synced ? "on" : "off", fastCopy ? "on" : "off", screen::rotation(),
+               screen::hardware() ? "picture processor" : "CPU");
   if (haveBoot) {
     // Hold the logo for a moment (a tap moves on straight away).
     bootscreen::showLogo(g_canvas, "Version " ROOTWORD_VERSION);
@@ -511,14 +742,16 @@ void loop() {
   if (g_dirty) {
     render();
     g_lastFrameMs = millis();
-  } else if (g_scrolled && millis() - g_lastFrameMs >= FRAME_MS) {
+  } else if (g_scrolled && (vsync::available() || millis() - g_lastFrameMs >= FRAME_MS)) {
+    // With the refresh signal, renderScroll() waits for it, so frames follow the screen.
     g_lastFrameMs = millis();
-    int before = g_drawnScroll;
     uint32_t t0 = micros();
     renderScroll();
-    perfFrame(micros() - t0, g_drawnScroll - before);
+    uint32_t total = micros() - t0;
+    perfFrame(total - g_lastWaitUs, g_lastWaitUs);
   }
   perfReport();
+  updateUsb();
   if (g_saveAt && millis() > g_saveAt) saveNow();
   delay(g_scroll.moving() ? 1 : 10);
 }

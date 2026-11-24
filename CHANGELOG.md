@@ -3,6 +3,76 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.3.13
+
+- Fix: after the USB drive is ejected, the SD card's SPI pins are released so
+  the fast SDMMC connection can be opened again (it showed "The SD card could not
+  be opened again").
+- The timing readout in the header is off by default (build with
+  `-DROOTWORD_PERF_OVERLAY` to show it); timing still goes to the USB log.
+
+## 0.3.12
+
+- USB drive mode switches the SD card to SPI mode (as M5 Launcher uses), because
+  writes over SDMMC fail on the Tab5's card slot even at 20 MHz. Reading goes back
+  to fast 4-bit SDMMC after the drive is ejected.
+
+## 0.3.11
+
+- USB drive mode runs the SD card at 20 MHz instead of 40 MHz (writes failed at
+  40 MHz on the Tab5); it goes back to 40 MHz when the drive is ejected.
+
+## 0.3.10
+
+- USB drive mode: if a multi-sector read or write fails, it is logged and
+  retried one sector at a time (after three failures it stays one at a time).
+
+## 0.3.9
+
+- USB drive mode: Root Word briefly reconnects USB when you tap USB, so the
+  computer notices the card straight away, even after an earlier eject.
+
+## 0.3.8
+
+- Scrolling: the text area is copied to the screen by the ESP32-P4's picture
+  processor (PPA), which also does the byte swap, instead of the CPU (falls back
+  to the CPU if the PPA is not available).
+- USB drive mode reads and writes several SD sectors per request instead of one,
+  so the drive appears and copies faster.
+
+## 0.3.7
+
+- Much faster scrolling: finished frames are copied straight into the screen's
+  frame buffer (a word at a time) instead of one pixel at a time through M5GFX,
+  which took about 60 ms per frame.
+- The text area is kept as a ring buffer, so scrolling no longer moves 1.5 MB of
+  already-drawn pixels every frame (about 16 ms).
+
+## 0.3.6
+
+- Fix: USB packets are now sized for full speed (64 bytes), so the computer
+  accepts the Root Word serial port and drive.
+
+## 0.3.5
+
+- The USB-C port now shows up on a computer as "Root Word" as soon as Root Word
+  starts, with a serial port carrying Root Word's log (scroll timing etc.).
+- Scroll timing now breaks down each frame (shift, text, copy to screen).
+
+## 0.3.4
+
+- USB drive mode: tap **USB** on the book list and the SD card shows up as a
+  drive on a computer connected to the USB-C port. Eject it on the computer and
+  Root Word goes back to reading, with any new files picked up.
+  (Experimental: runs at USB full speed, about 1 MB/s.)
+
+## 0.3.3
+
+- Scrolling frames are copied to the screen right after it finishes each
+  refresh, to stop tearing and keep motion even (falls back to a 16 ms timer if
+  the screen gives no refresh signal).
+- Diagnostic: scroll timing is shown small in the header while scrolling.
+
 ## 0.3.2
 
 - Scrolling is drawn at a steady ~60 frames a second.
