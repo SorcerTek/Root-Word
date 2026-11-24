@@ -6,9 +6,31 @@
 #include <SPI.h>
 
 #include "board.h"
+#include "usbdisk.h"
+#include "diskio.h"  // FatFs disk_read/disk_write: several sectors per call
 
 namespace {
 const char* g_sdMode = "not mounted";
+bool g_sdmmc = false;  // true: SD_MMC, false: SD (SPI)
+int g_pdrv = -1;       // FatFs drive number of the SD_MMC card, found by findDrive()
+uint32_t g_multiFails = 0;  // failed multi-sector transfers
+
+// SD_MMC only reads one sector per call. Find its FatFs drive number (by reading
+// sector 0 both ways) so USB drive mode can read and write many at once.
+void findDrive() {
+  g_pdrv = -1;
+  static uint8_t a[512], b[512];
+  if (!g_sdmmc || !SD_MMC.readRAW(a, 0)) return;
+  for (int p = 0; p < FF_VOLUMES; p++) {
+    if (disk_read(p, b, 0, 1) == RES_OK && memcmp(a, b, 512) == 0) {
+      g_pdrv = p;
+      usbdisk::log("USB drive: card is FatFs drive %d", p);
+      return;
+    }
+  }
+  g_pdrv = -2;  // not found: use one sector at a time
+  usbdisk::log("USB drive: FatFs drive not found, reading one sector at a time");
+}
 
 // microSD slot wiring on the Tab5 (SDMMC slot 0 pins of the ESP32-P4).
 constexpr int SD_CLK = 43;
@@ -37,19 +59,80 @@ fs::FS* mountSD() {
   if (SD_MMC.setPins(SD_CLK, SD_CMD, SD_D0, SD_D1, SD_D2, SD_D3) &&
       SD_MMC.begin("/sdcard", false, false, SDMMC_FREQ_HIGHSPEED)) {
     g_sdMode = "SDMMC 4-bit";
+    g_sdmmc = true;
     return &SD_MMC;
   }
   SD_MMC.end();
   // Fallback: SPI mode on the same pins (this is what M5 Launcher uses).
+  SPI.end();
   SPI.begin(SD_CLK, SD_D0, SD_CMD, SD_D3);
   if (SD.begin(SD_D3, SPI, 25000000)) {
     g_sdMode = "SPI";
+    g_sdmmc = false;
     return &SD;
   }
   g_sdMode = "not mounted";
   return nullptr;
 }
 
+fs::FS* remountSD(bool forUsb) {
+  g_pdrv = -1;
+  g_multiFails = 0;
+  if (g_sdmmc) {
+    SD_MMC.end();
+  } else {
+    SD.end();
+    SPI.end();  // free the pins so SDMMC can take them back
+  }
+  if (forUsb) {
+    // Writes over SDMMC fail on the Tab5's card slot (reads work). SPI mode is what
+    // M5 Launcher uses and it writes fine; at 25 MHz it is still faster than USB.
+    SPI.begin(SD_CLK, SD_D0, SD_CMD, SD_D3);
+    if (SD.begin(SD_D3, SPI, 25000000)) {
+      g_sdMode = "SPI (USB drive)";
+      g_sdmmc = false;
+      return &SD;
+    }
+    usbdisk::log("USB drive: SPI mode failed, trying SDMMC");
+  }
+  return mountSD();
+}
+
+uint32_t sdSectorCount() { return g_sdmmc ? SD_MMC.numSectors() : SD.numSectors(); }
+uint16_t sdSectorSize() { return g_sdmmc ? SD_MMC.sectorSize() : SD.sectorSize(); }
+// One sector at a time through SD_MMC / SD (slow but known to work).
+bool singleSectors(uint32_t sector, uint8_t* buf, uint32_t count, bool write) {
+  for (uint32_t i = 0; i < count; i++) {
+    uint8_t* p = buf + i * 512;
+    bool ok = write ? (g_sdmmc ? SD_MMC.writeRAW(p, sector + i) : SD.writeRAW(p, sector + i))
+                    : (g_sdmmc ? SD_MMC.readRAW(p, sector + i) : SD.readRAW(p, sector + i));
+    if (!ok) {
+      usbdisk::log("USB drive: %s of sector %u failed", write ? "write" : "read", (unsigned)(sector + i));
+      return false;
+    }
+  }
+  return true;
+}
+
+
+// Several sectors per call through FatFs's disk layer; if that fails, log it and
+// fall back to one sector at a time (after 3 failures, stop trying it at all).
+bool sectors(uint32_t sector, uint8_t* buf, uint32_t count, bool write) {
+  if (g_sdmmc && g_pdrv == -1) findDrive();
+  if (g_pdrv >= 0 && count > 1 && g_multiFails < 3) {
+    DRESULT r = write ? disk_write(g_pdrv, buf, sector, count) : disk_read(g_pdrv, buf, sector, count);
+    if (r == RES_OK) return true;
+    g_multiFails++;
+    usbdisk::log("USB drive: %s of %u sectors at %u failed (code %d, drive %d)%s", write ? "write" : "read",
+                 (unsigned)count, (unsigned)sector, (int)r, g_pdrv, g_multiFails >= 3 ? ", now one at a time" : "");
+  }
+  return singleSectors(sector, buf, count, write);
+}
+
+bool sdReadSectors(uint32_t sector, uint8_t* buf, uint32_t count) { return sectors(sector, buf, count, false); }
+bool sdWriteSectors(uint32_t sector, const uint8_t* buf, uint32_t count) {
+  return sectors(sector, const_cast<uint8_t*>(buf), count, true);
+}
 const char* sdMode() { return g_sdMode; }
 
 const char* name() { return "M5Stack Tab5"; }
