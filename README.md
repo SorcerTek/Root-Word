@@ -17,6 +17,10 @@ behind the English, all from a microSD card, with no internet connection.
 - **Wellspring**: tap any word to see the Greek (Textus Receptus) or Hebrew
   (Leningrad Codex) word behind it, with transliteration, meaning in that verse,
   grammar and its Strong's dictionary entry. Hebrew is shown with vowel points.
+- **Daily Bread**: a verse drawn at random each time Root Word starts, on a
+  coloured card above the chapter; tap it to open that verse. The verses come
+  from `rootword/dailybread.txt` (382 hand-picked, editable), or from the whole
+  Bible (Settings > Any verse in the Bible)
 - **Settings**: every feature can be turned on or off; features that are off
   use no memory
 - Copy files to the SD card over USB (Settings > Copy files over USB)
@@ -51,7 +55,8 @@ python tools/make_wellspring_fonts.py --pack sdcard/rootword --out sdcard/rootwo
 python tools/make_boot_assets.py art/boot --out sdcard
 ```
 
-Copy `sdcard/rootword/` to the root of a FAT32 microSD card. The data format is
+Copy `sdcard/rootword/` to the root of a FAT32 microSD card, and
+`sdcard-extra/dailybread.txt` into its `rootword/` folder. The data format is
 described in [tools/FORMAT.md](tools/FORMAT.md).
 
 ## Version

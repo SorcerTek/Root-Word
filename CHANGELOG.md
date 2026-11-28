@@ -3,6 +3,12 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.5.0
+
+- **Daily Bread**: each time Root Word starts, a verse is drawn at random and shown on a card above the chapter, in one of six soft colours (after the "Daily Bread" loaf of verse cards). Tap the card to open that verse; tap × to put it away and go back to where you stopped reading.
+- The verses come from `rootword/dailybread.txt` on the SD card: 382 hand-picked verses, one reference per line, which you can edit. Settings > "Any verse in the Bible" draws from the whole KJV instead. The same verse is not drawn twice in a row.
+- New file on the SD card: `rootword/dailybread.txt` (in `sdcard-extra/`).
+
 ## 0.4.0
 
 - **Wellspring**: tap a word in the reader to see the Greek or Hebrew word behind

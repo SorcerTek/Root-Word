@@ -32,6 +32,8 @@ class Reader {
   // false: verses run on as paragraphs with small inline numbers.
   void setVersePerLine(bool on) { versePerLine_ = on; }
   bool versePerLine() const { return versePerLine_; }
+  // Space left free above the chapter title (for the Daily Bread card). Call layout() afterwards.
+  void setTopInset(int px) { inset_ = px; }
   // Words of Jesus in red (true) or in the normal text colour.
   void setRedLetters(bool on) { redLetters_ = on; }
 
@@ -81,6 +83,7 @@ class Reader {
   int lineH_ = 50;
   int left_ = 24, right_ = 696;
   int contentH_ = 0;
+  int inset_ = 0;
   // Fonts looked up once per layout (title, verse number, italic, regular), so
   // drawing does no name lookups.
   const lgfx::IFont* fonts_[4] = {nullptr, nullptr, nullptr, nullptr};
