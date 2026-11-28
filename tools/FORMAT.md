@@ -79,6 +79,16 @@ Greek has 5624 entries and Hebrew has 8674. Greek entries have no pronunciation.
 * `LICENSES.txt`: credits that the About screen must show (CC BY 4.0 and
   CC BY-SA need attribution).
 
+### `dailybread.txt`: Daily Bread verses
+
+The verses Daily Bread draws from (the file is in `sdcard-extra/` in the repo;
+copy it into `rootword/` on the card). One reference per line, as
+`Book chapter:verse` or `Book chapter:verse-verse` (a range within one chapter),
+for example `John 3:16` or `Proverbs 3:5-6`. Book names are as in `books.tsv`
+(the name, short name or osis id); "Psalm" is also accepted. Lines starting with
+`#` are notes. A line that cannot be read is skipped. The text comes from
+`kjv.txt`.
+
 ## Size (format 1)
 
 About 35 MB in total. `orig.txt` is the largest file at 20 MB, followed by

@@ -2,8 +2,9 @@
 //
 // Each feature has a switch on the Settings screen and is remembered across
 // restarts. A feature that is off loads nothing (fonts, tables) and so uses no
-// memory. To add a feature (Lamplight, Daily Bread, ...), add an id here and a
-// line to the table in features.cpp, then react to it in main.cpp's applyFeature().
+// memory. To add a feature (Lamplight, ...), add an id here and a line to the
+// table in features.cpp (same order), then react to it in main.cpp's toggleFeature()
+// (see Daily Bread for an example).
 #pragma once
 
 #include <Arduino.h>
@@ -13,6 +14,8 @@ namespace features {
 enum Id : uint8_t {
   WELLSPRING,     // tap a word to see the Greek or Hebrew behind it
   HEBREW_POINTS,  // show Hebrew vowel points (part of Wellspring)
+  DAILY_BREAD,    // a verse drawn at random at startup, on a card above the chapter
+  DAILY_WHOLE,    // Daily Bread draws from the whole Bible, not dailybread.txt
   VERSE_PER_LINE, // each verse on its own line, numbers in the margin
   RED_LETTERS,    // words of Jesus in red
   BOOT_ANIMATION, // play the animation at startup

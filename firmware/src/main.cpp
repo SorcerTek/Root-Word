@@ -3,6 +3,7 @@
 // Pick a book and chapter, scroll through the text, change the text size,
 // switch to night mode. Root Word remembers where you stopped reading.
 // Wellspring: tap a word to see the Greek or Hebrew behind it.
+// Daily Bread: a verse drawn at random each time Root Word starts, on a card above the chapter.
 // Settings: every feature can be turned on and off (features.h).
 
 #include <M5Unified.h>
@@ -13,6 +14,7 @@
 
 #include "board.h"
 #include "boot.h"
+#include "dailybread.h"
 #include "doc.h"
 #include "features.h"
 #include "fonts.h"
@@ -59,6 +61,10 @@ Doc g_doc;            // word study and About pages
 String g_docTitle;    // header title for those pages
 int g_readerScroll = 0;  // reader position while another screen is open
 bool g_relayout = false; // a setting changed how the reader lays out text
+dailybread::Card g_card;  // Daily Bread: the card above the chapter shown at startup
+bool g_cardShown = false;
+int g_cardBook = -1, g_cardChapter = 0;  // the chapter the card sits above
+int g_cardReturn = 0;     // where the reader was before the card took the top
 Scroller g_scroll;
 Preferences g_prefs;
 
@@ -217,7 +223,10 @@ void saveNow() {
   g_prefs.putUShort("chapter", g_chapter);
   g_prefs.putUChar("size", g_size);
   g_prefs.putBool("night", g_night);
-  g_prefs.putUInt("scroll", (uint32_t)g_scroll.pos);
+  int scroll = (int)g_scroll.pos;
+  // The saved place must not count the card: it is gone after a restart.
+  if (g_cardShown) scroll = scroll < g_card.height() ? g_cardReturn : scroll - g_card.height();
+  g_prefs.putUInt("scroll", (uint32_t)scroll);
   g_prefs.end();
   g_saveAt = 0;
 }
@@ -232,7 +241,16 @@ void showMessage(const String& msg) {
   g_dirty = true;
 }
 
+// Lay out the reader, leaving room at the top for the Daily Bread card if it is shown.
+void layoutReader() {
+  g_reader.setTopInset(g_cardShown ? g_card.layout(g_canvas, W, g_size) : 0);
+  g_reader.layout(g_canvas, W, g_size);
+}
+
 void openChapter(int book, int chapter, int scrollTo = 0) {
+  // The card belongs to the chapter shown at startup; another chapter puts it away.
+  // (Opening the same chapter again, e.g. after the USB drive, keeps it.)
+  if (g_cardShown && (book != g_cardBook || chapter != g_cardChapter)) g_cardShown = false;
   if (!g_reader.load(g_pack, book, chapter)) {
     showMessage("Could not read this chapter from the SD card.");
     return;
@@ -241,7 +259,7 @@ void openChapter(int book, int chapter, int scrollTo = 0) {
   g_chapter = chapter;
   g_reader.setVersePerLine(features::on(features::VERSE_PER_LINE));
   g_reader.setRedLetters(features::on(features::RED_LETTERS));
-  g_reader.layout(g_canvas, W, g_size);
+  layoutReader();
   g_relayout = false;
   g_scroll.stop();
   g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
@@ -271,7 +289,7 @@ void changeSize(int delta) {
   if (s == g_size) return;
   int verse = g_reader.verseAt((int)g_scroll.pos);  // keep the same verse at the top
   g_size = s;
-  g_reader.layout(g_canvas, W, g_size);
+  layoutReader();
   g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
   g_scroll.pos = verse == 0 ? 0 : g_reader.verseY(verse);
   g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
@@ -314,12 +332,38 @@ void openChapters(int book) {
   g_dirty = true;
 }
 
+// Daily Bread: put the card away. Unless the reader has scrolled into the
+// chapter, go back to where reading stopped last time.
+void closeCard() {
+  int cardH = g_card.height();
+  int pos = (int)g_scroll.pos;
+  g_cardShown = false;
+  layoutReader();
+  g_scroll.stop();
+  g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+  g_scroll.pos = pos < cardH ? g_cardReturn : pos - cardH;
+  g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+  g_dirty = true;
+  saveSoon();
+}
+
+// Daily Bread: open the card's verse in its chapter.
+void openCardVerse() {
+  dailybread::Verse v = g_card.verse();
+  g_cardShown = false;
+  openChapter(v.book, v.chapter, 0);
+  if (g_screen != Screen::Reader) return;  // the chapter could not be read
+  g_scroll.pos = g_reader.verseY(v.first - 1);
+  g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+  g_dirty = true;
+}
+
 // Go back to the reader where it was, without reading the chapter again.
 void backToReader() {
   if (g_relayout) {
     int verse = g_reader.verseAt(g_readerScroll);
     g_reader.setVersePerLine(features::on(features::VERSE_PER_LINE));
-    g_reader.layout(g_canvas, W, g_size);
+    layoutReader();
     g_readerScroll = verse == 0 ? 0 : g_reader.verseY(verse);
     g_relayout = false;
   }
@@ -584,6 +628,12 @@ void toggleFeature(features::Id id) {
       }
       break;
     case features::VERSE_PER_LINE: g_relayout = true; break;
+    case features::DAILY_BREAD:  // turning it on shows a card from the next start
+      if (!on && g_cardShown) {
+        g_cardShown = false;
+        g_relayout = true;
+      }
+      break;
     default: break;
   }
   features::set(id, on);
@@ -772,6 +822,7 @@ void render() {
     g_ring = 0;
     g_text.fillScreen(t.bg);
     g_reader.render(g_text, t, 0, H - 2 * BAR_H, (int)g_scroll.pos);
+    if (g_cardShown) g_card.render(g_text, t, g_night, -(int)g_scroll.pos, 0, H - 2 * BAR_H);
     drawBar(0, t);
     drawBar(H - BAR_H, t);
     for (auto& b : g_buttons) {
@@ -835,6 +886,7 @@ void renderScroll() {
     int n = std::min(count, viewH - r0);  // stop at the end of the ring
     g_text.fillRect(0, r0, W, n, t.bg);
     g_reader.render(g_text, t, r0 - first, viewH, s, r0, n);
+    if (g_cardShown) g_card.render(g_text, t, g_night, r0 - first - s, r0, n);
     first += n;
     count -= n;
   }
@@ -977,6 +1029,15 @@ void handleInput() {
   }
   if (tap.y < top || tap.y >= bottom) return;
   if (g_screen == Screen::Reader) {
+    // Daily Bread: the card above the chapter.
+    int docY = tap.y - BAR_H + (int)g_scroll.pos;
+    if (g_cardShown && docY < g_card.height()) {
+      switch (g_card.hit(tap.x, docY)) {
+        case dailybread::Card::CLOSE: closeCard(); return;
+        case dailybread::Card::OPEN: openCardVerse(); return;
+        case dailybread::Card::NONE: break;
+      }
+    }
     // Wellspring: tap a word to see the Greek or Hebrew behind it.
     int verse, word;
     if (features::on(features::WELLSPRING) &&
@@ -1078,6 +1139,20 @@ void setup() {
     while (M5.Touch.getDetail().isPressed()) {
       M5.update();
       delay(10);
+    }
+  }
+  if (features::on(features::DAILY_BREAD)) {
+    dailybread::Verse v;
+    if (dailybread::draw(g_pack, features::on(features::DAILY_WHOLE), v)) {
+      g_card.set(v);
+      g_cardShown = true;
+      g_cardBook = g_book;
+      g_cardChapter = g_chapter;
+      g_cardReturn = saved;
+      saved = 0;  // open at the top so the card is seen
+      usbdisk::log("Root Word: Daily Bread %s", v.reference.c_str());
+    } else {
+      usbdisk::log("Root Word: Daily Bread: %s", dailybread::error().c_str());
     }
   }
   openChapter(g_book, g_chapter, saved);

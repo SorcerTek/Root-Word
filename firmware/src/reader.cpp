@@ -117,7 +117,7 @@ void Reader::layout(M5Canvas& m, int width, int sizeIndex) {
   left_ = width / 22;
   right_ = width - width / 22;
 
-  int x = left_, y = px / 2;
+  int x = left_, y = px / 2 + inset_;
   bool lineEmpty = true;
   auto newLine = [&]() {
     if (!lineEmpty) {
