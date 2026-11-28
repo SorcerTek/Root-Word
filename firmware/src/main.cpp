@@ -1,16 +1,20 @@
 // Root Word - offline KJV Bible reader with Greek and Hebrew word study.
 //
-// Step 2: the reader. Pick a book and chapter, scroll through the text,
-// change the text size, switch to night mode. Root Word remembers where
-// you stopped reading.
+// Pick a book and chapter, scroll through the text, change the text size,
+// switch to night mode. Root Word remembers where you stopped reading.
+// Wellspring: tap a word to see the Greek or Hebrew behind it.
+// Settings: every feature can be turned on and off (features.h).
 
 #include <M5Unified.h>
 #include <Preferences.h>
+#include <esp_heap_caps.h>
 #include <esp_lcd_mipi_dsi.h>
 #include <lgfx/v1/platforms/esp32p4/Panel_DSI.hpp>
 
 #include "board.h"
 #include "boot.h"
+#include "doc.h"
+#include "features.h"
 #include "fonts.h"
 #include "grid.h"
 #include "pack.h"
@@ -18,6 +22,7 @@
 #include "screen.h"
 #include "ui.h"
 #include "usbdisk.h"
+#include "wellspring.h"
 
 #ifndef ROOTWORD_VERSION
 #define ROOTWORD_VERSION "dev"
@@ -25,7 +30,7 @@
 
 namespace {
 
-enum class Screen { Reader, Books, Chapters, Message, Usb };
+enum class Screen { Reader, Books, Chapters, Message, Usb, Settings, Word, About };
 
 enum ButtonId {
   BTN_BOOKS = 1,
@@ -38,6 +43,7 @@ enum ButtonId {
   BTN_BACK,
   BTN_USB,
   BTN_USB_DONE,
+  BTN_SETTINGS,
 };
 
 M5Canvas g_canvas(&M5.Display);
@@ -49,6 +55,10 @@ int g_ring = 0;
 Pack g_pack;
 Reader g_reader;
 Grid g_grid;
+Doc g_doc;            // word study and About pages
+String g_docTitle;    // header title for those pages
+int g_readerScroll = 0;  // reader position while another screen is open
+bool g_relayout = false; // a setting changed how the reader lays out text
 Scroller g_scroll;
 Preferences g_prefs;
 
@@ -187,6 +197,7 @@ const Theme& theme() { return g_night ? THEME_NIGHT : THEME_DAY; }
 // ---------------------------------------------------------------- settings
 
 void loadSettings() {
+  features::load();
   g_prefs.begin("rootword", true);
   g_book = g_prefs.getUChar("book", 42);
   g_chapter = g_prefs.getUShort("chapter", 1);
@@ -213,6 +224,8 @@ void saveNow() {
 
 // ---------------------------------------------------------------- screens
 
+void leaveReader();
+
 void showMessage(const String& msg) {
   g_message = msg;
   g_screen = Screen::Message;
@@ -226,7 +239,10 @@ void openChapter(int book, int chapter, int scrollTo = 0) {
   }
   g_book = book;
   g_chapter = chapter;
+  g_reader.setVersePerLine(features::on(features::VERSE_PER_LINE));
+  g_reader.setRedLetters(features::on(features::RED_LETTERS));
   g_reader.layout(g_canvas, W, g_size);
+  g_relayout = false;
   g_scroll.stop();
   g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
   g_scroll.pos = scrollTo;
@@ -264,6 +280,7 @@ void changeSize(int delta) {
 }
 
 void openBooks() {
+  leaveReader();
   g_grid.clear();
   g_grid.addHeader("Old Testament");
   for (int i = 0; i < g_pack.bookCount(); i++) {
@@ -297,6 +314,297 @@ void openChapters(int book) {
   g_dirty = true;
 }
 
+// Go back to the reader where it was, without reading the chapter again.
+void backToReader() {
+  if (g_relayout) {
+    int verse = g_reader.verseAt(g_readerScroll);
+    g_reader.setVersePerLine(features::on(features::VERSE_PER_LINE));
+    g_reader.layout(g_canvas, W, g_size);
+    g_readerScroll = verse == 0 ? 0 : g_reader.verseY(verse);
+    g_relayout = false;
+  }
+  g_reader.setRedLetters(features::on(features::RED_LETTERS));
+  g_scroll.stop();
+  g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+  g_scroll.pos = g_readerScroll;
+  g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+  g_screen = Screen::Reader;
+  g_dirty = true;
+}
+
+// Leave the reader for another screen, remembering where it was.
+void leaveReader() {
+  if (g_screen == Screen::Reader) g_readerScroll = (int)g_scroll.pos;
+}
+
+void showDoc(Screen screen, const String& title) {
+  g_doc.layout(g_canvas, W, 40);
+  g_docTitle = title;
+  g_scroll.stop();
+  g_scroll.pos = 0;
+  g_scroll.setMax(g_doc.contentHeight() - (H - BAR_H));
+  g_screen = screen;
+  g_dirty = true;
+}
+
+// ---- Wellspring: the word study for a tapped word.
+void openWord(int verse, int word) {
+  leaveReader();
+  bool large = g_size >= 3;
+  if (!rwfont::wellspringLoaded() && !rwfont::loadWellspring(*g_pack.storage(), g_pack.root())) {
+    g_doc.clear();
+    g_doc.para("Wellspring could not start: " + std::string(rwfont::error().c_str()) +
+                   ". Copy the fonts folder from the new data pack into the rootword folder on the SD card.",
+               rwfont::body(1, rwfont::REGULAR), Doc::BODY, 20);
+    showDoc(Screen::Word, "Wellspring");
+    return;
+  }
+  const VerseData& v = g_reader.verse(verse);
+  wellspring::Word w;
+  w.verse = v.verse;
+  w.nt = g_pack.book(g_book).nt;
+  w.english = g_reader.wordText(verse, word);
+  w.tag = g_reader.wordTag(verse, word);
+  wellspring::build(g_pack, w, g_doc, large, features::on(features::HEBREW_POINTS));
+  g_reader.setHighlight(verse, word);
+  showDoc(Screen::Word, g_pack.book(g_book).name + " " + String(g_chapter) + ":" + String(v.number));
+}
+
+// ---- About: version, memory and the credits the data licences ask for.
+void openAbout() {
+  leaveReader();
+  g_doc.clear();
+  const lgfx::IFont* body = rwfont::body(1, rwfont::REGULAR);
+  const lgfx::IFont* small = rwfont::body(0, rwfont::REGULAR);
+  const lgfx::IFont* head = rwfont::bold(30);
+  g_doc.para("Root Word", rwfont::bold(40), Doc::ACCENT, 10, true);
+  g_doc.para(std::string("Version ") + ROOTWORD_VERSION + "  \xC2\xB7  " + board::name(), body, Doc::MUTED, 6, true);
+  char buf[200];
+  snprintf(buf, sizeof(buf), "Free memory: %.1f MB of PSRAM, %u KB of internal RAM.",
+           heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1048576.0f,
+           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+  g_doc.para("This device", head, Doc::MUTED, 34);
+  g_doc.para(buf, body, Doc::BODY, 8);
+  if (rwfont::wellspringLoaded())
+    snprintf(buf, sizeof(buf), "Wellspring is on and its fonts use %.1f MB.", rwfont::wellspringBytes() / 1048576.0f);
+  else
+    snprintf(buf, sizeof(buf), "Wellspring is off, so its fonts are not loaded.");
+  g_doc.para(buf, body, Doc::BODY, 8);
+  g_doc.para(std::string("SD card: ") + board::sdMode() + ".", body, Doc::BODY, 8);
+
+  g_doc.para("Credits", head, Doc::MUTED, 34);
+  File f = g_pack.storage()->open(g_pack.root() + "/LICENSES.txt", FILE_READ);
+  if (f) {
+    // Lines of the file; a line starting with spaces continues the paragraph above.
+    std::string para;
+    auto flush = [&]() {
+      if (!para.empty()) g_doc.para(para, small, Doc::BODY, 10);
+      para.clear();
+    };
+    while (f.available()) {
+      String line = f.readStringUntil('\n');
+      line.trim();
+      if (line.isEmpty() || line.startsWith("====")) {
+        flush();
+        continue;
+      }
+      if (!para.empty()) para += ' ';
+      para += line.c_str();
+    }
+    flush();
+    f.close();
+  }
+  g_doc.para("Fonts: Gentium Plus (SIL International) and Noto Serif Hebrew (Google), under the SIL Open Font "
+             "License 1.1.",
+             small, Doc::BODY, 10);
+  showDoc(Screen::About, "About");
+}
+
+// ---- Settings: a switch for every feature, plus USB and About.
+struct SettingsRow {
+  enum Kind : uint8_t { SWITCH, USB, ABOUT } kind;
+  int8_t feature;
+  int y, h;
+};
+std::vector<SettingsRow> g_rows;
+String g_settingsNote;  // shown at the top after a switch could not be turned on
+int g_settingsH = 0;
+
+// Break text into lines that fit maxW.
+std::vector<String> wrap(const String& text, const lgfx::IFont* f, int maxW) {
+  std::vector<String> lines;
+  g_canvas.setFont(f);
+  String line, word;
+  String t = text + " ";
+  for (size_t i = 0; i < t.length(); i++) {
+    if (t[i] != ' ') {
+      word += t[i];
+      continue;
+    }
+    if (word.isEmpty()) continue;
+    String test = line.isEmpty() ? word : line + " " + word;
+    if (!line.isEmpty() && g_canvas.textWidth(test.c_str()) > maxW) {
+      lines.push_back(line);
+      line = word;
+    } else {
+      line = test;
+    }
+    word = "";
+  }
+  if (!line.isEmpty()) lines.push_back(line);
+  return lines;
+}
+
+constexpr int ROW_M = 20;        // outside margin
+constexpr int SWITCH_W = 104, SWITCH_H = 56;
+
+int rowIndent(const SettingsRow& r) {
+  return r.kind == SettingsRow::SWITCH && features::info((features::Id)r.feature).parent >= 0 ? 44 : 0;
+}
+
+void layoutSettings() {
+  g_rows.clear();
+  int y = 20;
+  if (!g_settingsNote.isEmpty()) y += 40 * (int)wrap(g_settingsNote, rwfont::body(0, rwfont::REGULAR), W - 2 * ROW_M - 20).size() + 30;
+  y += 50;  // "Features" heading
+  for (int i = 0; i < features::COUNT; i++) {
+    const auto& inf = features::info((features::Id)i);
+    if (inf.parent >= 0 && !features::on((features::Id)inf.parent)) continue;  // shown only under its parent
+    SettingsRow r{SettingsRow::SWITCH, (int8_t)i, y, 0};
+    int textW = W - 2 * ROW_M - rowIndent(r) - 40 - SWITCH_W - 20;
+    r.h = 70 + 34 * (int)wrap(inf.about, rwfont::body(0, rwfont::REGULAR), textW).size();
+    g_rows.push_back(r);
+    y += r.h + 14;
+  }
+  y += 50;  // "More" heading
+  g_rows.push_back({SettingsRow::USB, -1, y, 120});
+  y += 134;
+  g_rows.push_back({SettingsRow::ABOUT, -1, y, 120});
+  y += 134;
+  g_settingsH = y + 30;
+}
+
+void openSettings() {
+  leaveReader();
+  g_settingsNote = "";
+  layoutSettings();
+  g_scroll.stop();
+  g_scroll.pos = 0;
+  g_scroll.setMax(g_settingsH - (H - BAR_H));
+  g_screen = Screen::Settings;
+  g_dirty = true;
+}
+
+void drawSwitch(int x, int y, bool on, const Theme& t) {
+  uint32_t track = on ? t.verseNum : t.line;
+  g_canvas.fillRoundRect(x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2, track);
+  int kx = on ? x + SWITCH_W - SWITCH_H / 2 : x + SWITCH_H / 2;
+  g_canvas.fillCircle(kx, y + SWITCH_H / 2, SWITCH_H / 2 - 6, t.button);
+}
+
+void drawSettings(const Theme& t, int scroll) {
+  int top = BAR_H;
+  g_canvas.setClipRect(0, top, W, H - top);
+  g_canvas.setTextDatum(textdatum_t::top_left);
+  const lgfx::IFont* small = rwfont::body(0, rwfont::REGULAR);
+  int y0 = top - scroll;
+  int y = y0 + 20;
+  if (!g_settingsNote.isEmpty()) {
+    g_canvas.setFont(small);
+    g_canvas.setTextColor(t.red);
+    for (auto& l : wrap(g_settingsNote, small, W - 2 * ROW_M - 20)) {
+      g_canvas.drawString(l.c_str(), ROW_M + 10, y);
+      y += 40;
+    }
+  }
+  bool moreDone = false;
+  g_canvas.setFont(rwfont::bold(26));
+  g_canvas.setTextColor(t.heading);
+  g_canvas.drawString("Features", ROW_M + 10, (g_rows.empty() ? y : y0 + g_rows[0].y) - 44);
+  for (auto& r : g_rows) {
+    int ry = y0 + r.y;
+    if (r.kind != SettingsRow::SWITCH && !moreDone) {
+      g_canvas.setFont(rwfont::bold(26));
+      g_canvas.setTextColor(t.heading);
+      g_canvas.drawString("More", ROW_M + 10, ry - 44);
+      moreDone = true;
+    }
+    if (ry > H || ry + r.h < top) continue;
+    int x = ROW_M + rowIndent(r);
+    int w = W - ROW_M - x;
+    g_canvas.fillRoundRect(x, ry, w, r.h, 16, t.button);
+    g_canvas.drawRoundRect(x, ry, w, r.h, 16, t.line);
+    g_canvas.setFont(rwfont::bold(30));
+    g_canvas.setTextColor(t.buttonText);
+    if (r.kind == SettingsRow::SWITCH) {
+      const auto& inf = features::info((features::Id)r.feature);
+      g_canvas.drawString(inf.title, x + 20, ry + 18);
+      g_canvas.setFont(small);
+      g_canvas.setTextColor(t.heading);
+      int ly = ry + 62;
+      int textW = w - 40 - SWITCH_W - 20;
+      for (auto& l : wrap(inf.about, small, textW)) {
+        g_canvas.drawString(l.c_str(), x + 20, ly);
+        ly += 34;
+      }
+      drawSwitch(x + w - 20 - SWITCH_W, ry + (r.h - SWITCH_H) / 2, features::on((features::Id)r.feature), t);
+    } else {
+      const char* title = r.kind == SettingsRow::USB ? "Copy files over USB" : "About Root Word";
+      const char* about = r.kind == SettingsRow::USB ? "Show the SD card on a computer as a drive."
+                                                    : "Version, memory and credits.";
+      g_canvas.drawString(title, x + 20, ry + 18);
+      g_canvas.setFont(small);
+      g_canvas.setTextColor(t.heading);
+      g_canvas.drawString(about, x + 20, ry + 62);
+      g_canvas.setFont(rwfont::bold(36));
+      g_canvas.setTextColor(t.buttonText);
+      g_canvas.setTextDatum(textdatum_t::middle_right);
+      g_canvas.drawString("\xE2\x80\xBA", x + w - 30, ry + r.h / 2);  // ›
+      g_canvas.setTextDatum(textdatum_t::top_left);
+    }
+  }
+  g_canvas.clearClipRect();
+}
+
+void openUsb();
+
+// Turn a feature on or off and do what that needs (load or free memory).
+void toggleFeature(features::Id id) {
+  bool on = !features::on(id);
+  g_settingsNote = "";
+  switch (id) {
+    case features::WELLSPRING:
+      if (on && !rwfont::loadWellspring(*g_pack.storage(), g_pack.root())) {
+        g_settingsNote = "Wellspring could not start: " + rwfont::error() +
+                         ". Copy the fonts folder from the new data pack to the SD card.";
+        on = false;
+      } else if (!on) {
+        rwfont::unloadWellspring();
+        g_reader.setHighlight(-1, -1);
+      }
+      break;
+    case features::VERSE_PER_LINE: g_relayout = true; break;
+    default: break;
+  }
+  features::set(id, on);
+  usbdisk::log("Root Word: %s %s, free PSRAM %u KB", features::info(id).title, on ? "on" : "off",
+               (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+  layoutSettings();  // a switch may show or hide the ones under it
+  g_scroll.setMax(g_settingsH - (H - BAR_H));
+  g_dirty = true;
+}
+
+void settingsTap(int x, int y) {
+  int docY = y - BAR_H + (int)g_scroll.pos;
+  for (auto& r : g_rows) {
+    if (docY < r.y || docY >= r.y + r.h || x < ROW_M + rowIndent(r)) continue;
+    if (r.kind == SettingsRow::SWITCH) toggleFeature((features::Id)r.feature);
+    else if (r.kind == SettingsRow::USB) openUsb();
+    else openAbout();
+    return;
+  }
+}
+
 // ---------------------------------------------------------------- drawing
 
 void layoutButtons() {
@@ -320,7 +628,10 @@ void layoutButtons() {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK,
                          g_screen == Screen::Chapters ? "‹ Books" : "‹ Back"});
     if (g_screen == Screen::Books)
-      g_buttons.push_back({(int16_t)(W - m - 150), (int16_t)m, 150, (int16_t)(BAR_H - 2 * m), BTN_USB, "USB"});
+      g_buttons.push_back(
+          {(int16_t)(W - m - 190), (int16_t)m, 190, (int16_t)(BAR_H - 2 * m), BTN_SETTINGS, "Settings"});
+  } else if (g_screen == Screen::Settings || g_screen == Screen::Word || g_screen == Screen::About) {
+    g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK, "\xE2\x80\xB9 Back"});
   } else if (g_screen == Screen::Usb) {
     g_buttons.push_back({(int16_t)(W / 2 - 150), (int16_t)(H - 220), 300, 100, BTN_USB_DONE, "Done"});
   }
@@ -444,6 +755,18 @@ void render() {
   } else if (g_screen == Screen::Usb) {
     drawMessage(t);
     for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(36));
+  } else if (g_screen == Screen::Settings || g_screen == Screen::Word || g_screen == Screen::About) {
+    g_canvas.fillScreen(t.bg);
+    if (g_screen == Screen::Settings) drawSettings(t, (int)g_scroll.pos);
+    else g_doc.render(g_canvas, t, BAR_H, H - BAR_H, (int)g_scroll.pos);
+    drawBar(0, t);
+    String title = g_screen == Screen::Settings ? String("Settings") : g_docTitle;
+    g_canvas.setFont(rwfont::bold(36));
+    g_canvas.setTextColor(t.barText);
+    g_canvas.setTextDatum(textdatum_t::middle_center);
+    g_canvas.drawString(title.c_str(), (W + 184) / 2, BAR_H / 2);
+    g_canvas.setTextDatum(textdatum_t::top_left);
+    for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
   } else if (g_screen == Screen::Reader) {
     g_canvas.fillScreen(t.bg);
     g_ring = 0;
@@ -474,7 +797,7 @@ void render() {
     g_canvas.setFont(rwfont::bold(36));
     g_canvas.setTextColor(t.barText);
     g_canvas.setTextDatum(textdatum_t::middle_center);
-    g_canvas.drawString(title.c_str(), g_screen == Screen::Books ? (W + 34) / 2 : (W + 200) / 2, BAR_H / 2);
+    g_canvas.drawString(title.c_str(), g_screen == Screen::Books ? (184 + W - 14 - 190) / 2 : (W + 200) / 2, BAR_H / 2);
     g_canvas.setTextDatum(textdatum_t::top_left);
     for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
   }
@@ -579,7 +902,10 @@ void closeUsb() {
     showMessage(g_pack.error() + " Copy the rootword folder to the root of the SD card, then restart.");
     return;
   }
-  openChapter(g_book, g_chapter);
+  // The computer may have changed the fonts: load Wellspring's again if it is on.
+  if (rwfont::wellspringLoaded()) rwfont::unloadWellspring();
+  if (features::on(features::WELLSPRING)) rwfont::loadWellspring(*sd, g_pack.root());
+  openChapter(g_book, g_chapter, g_readerScroll);
 }
 
 void updateUsb() {
@@ -609,12 +935,19 @@ void onButton(int id) {
       saveSoon();
       break;
     case BTN_USB: openUsb(); break;
+    case BTN_SETTINGS: openSettings(); break;
     case BTN_USB_DONE: closeUsb(); break;
     case BTN_BACK:
       if (g_screen == Screen::Chapters) {
         openBooks();
+      } else if (g_screen == Screen::Settings) {
+        openBooks();
+      } else if (g_screen == Screen::About) {
+        openSettings();
+      } else if (g_screen == Screen::Word) {
+        backToReader();
       } else {
-        openChapter(g_book, g_chapter, (int)g_scroll.pos);
+        backToReader();
       }
       break;
   }
@@ -643,6 +976,18 @@ void handleInput() {
     }
   }
   if (tap.y < top || tap.y >= bottom) return;
+  if (g_screen == Screen::Reader) {
+    // Wellspring: tap a word to see the Greek or Hebrew behind it.
+    int verse, word;
+    if (features::on(features::WELLSPRING) &&
+        g_reader.wordAt(tap.x, tap.y - BAR_H + (int)g_scroll.pos, verse, word))
+      openWord(verse, word);
+    return;
+  }
+  if (g_screen == Screen::Settings) {
+    settingsTap(tap.x, tap.y);
+    return;
+  }
   if (g_screen == Screen::Books) {
     int id = g_grid.hit(tap.x, tap.y, top, (int)g_scroll.pos);
     if (id >= 0) openChapters(id);
@@ -696,7 +1041,7 @@ void setup() {
     return;
   }
   // Boot animation (rootword/boot on the SD card). A tap skips it.
-  bool haveBoot = bootscreen::begin(*sd, "/rootword");
+  bool haveBoot = features::on(features::BOOT_ANIMATION) && bootscreen::begin(*sd, "/rootword");
   if (haveBoot) bootscreen::playAnimation(g_canvas);
 
   if (!g_pack.open(*sd)) {
@@ -715,6 +1060,8 @@ void setup() {
     g_tapToContinue = true;
     return;
   }
+  if (features::on(features::WELLSPRING) && !rwfont::loadWellspring(*sd, g_pack.root()))
+    usbdisk::log("Root Word: Wellspring fonts not loaded: %s", rwfont::error().c_str());
   usbdisk::log("Root Word %s: fonts loaded, SD mode %s, refresh sync %s, fast copy %s (rotation %d, %s)",
                ROOTWORD_VERSION, board::sdMode(), synced ? "on" : "off", fastCopy ? "on" : "off", screen::rotation(),
                screen::hardware() ? "picture processor" : "CPU");

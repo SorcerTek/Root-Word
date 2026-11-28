@@ -14,8 +14,12 @@ behind the English, all from a microSD card, with no internet connection.
 - Six text sizes and a night mode
 - Remembers where you stopped reading
 - Animated boot screen
-- Greek (Textus Receptus) and Hebrew (Leningrad Codex) word data and Strong's
-  dictionaries on the SD card, for word study
+- **Wellspring**: tap any word to see the Greek (Textus Receptus) or Hebrew
+  (Leningrad Codex) word behind it, with transliteration, meaning in that verse,
+  grammar and its Strong's dictionary entry. Hebrew is shown with vowel points.
+- **Settings**: every feature can be turned on or off; features that are off
+  use no memory
+- Copy files to the SD card over USB (Settings > Copy files over USB)
 
 ## Layout
 
@@ -33,8 +37,7 @@ pio run -e m5stack-tab5
 ```
 
 The image is copied to `firmware/dist/RootWord-m5stack-tab5.bin` (and a copy
-named with the version). Install it with M5 Launcher from the SD card, or over
-USB with `pio run -e m5stack-tab5 -t upload`.
+named with the version). Install it with M5 Launcher from the SD card.
 
 Early Tab5 units have a pre-3.0 ESP32-P4 chip and use `m5stack-tab5`. If that
 build will not start, use `m5stack-tab5-rev3`.
@@ -44,6 +47,7 @@ build will not start, use `m5stack-tab5-rev3`.
 ```bash
 python tools/build_datapack.py --out sdcard
 python tools/make_fonts.py --out sdcard
+python tools/make_wellspring_fonts.py --pack sdcard/rootword --out sdcard/rootword
 python tools/make_boot_assets.py art/boot --out sdcard
 ```
 
@@ -60,4 +64,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 Bible text and word data come from the CrossWire Bible Society (KJV), STEPBible
 by Tyndale House (Greek and Hebrew tagging, CC BY 4.0) and Open Scriptures
 (Strong's dictionaries, CC BY-SA). Full credits are written to `LICENSES.txt`
-in the SD card data. Fonts: Gentium Plus, SIL Open Font License.
+in the SD card data. Fonts: Gentium Plus and Noto Serif Hebrew, SIL Open Font License.
