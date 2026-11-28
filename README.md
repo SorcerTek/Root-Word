@@ -6,6 +6,8 @@ behind the English, all from a microSD card, with no internet connection.
 
 ![Root Word logo](art/boot/Root%20Word%20Boot_Logo.jpeg)
 
+Guides for using Root Word: [docs/](docs/README.md)
+
 ## Features
 
 - King James Version (1769) with smooth, anti-aliased Gentium Plus text
