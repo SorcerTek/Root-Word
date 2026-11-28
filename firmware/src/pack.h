@@ -59,6 +59,10 @@ class Pack {
   // Headings attached to a verse (before it, or after it for colophons).
   void headingsFor(uint32_t verse, std::vector<const Heading*>& out) const;
 
+  // One line of an indexed text file ("orig", "lex_greek", "lex_hebrew", ...),
+  // without its newline. Returns false if it could not be read.
+  bool readLine(const char* name, uint32_t line, std::string& out);
+
  private:
   bool readLines(const char* name, uint32_t first, uint32_t count, std::vector<std::string>& out);
 

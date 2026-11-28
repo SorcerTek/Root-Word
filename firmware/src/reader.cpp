@@ -40,6 +40,7 @@ void splitSpaces(const std::string& s, std::vector<std::pair<size_t, size_t>>& o
 }  // namespace
 
 bool Reader::load(Pack& pack, int book, int chapter) {
+  hiVerse_ = hiWord_ = -1;
   if (!pack.loadChapter(book, chapter, verses_)) return false;
   headingsBefore_.assign(verses_.size(), std::string());
   colophons_.assign(verses_.size(), std::string());
@@ -68,10 +69,13 @@ const lgfx::IFont* Reader::fontFor(uint8_t style) const {
   return fonts_[3];
 }
 
-void Reader::addRun(int x, int y, uint8_t style, const char* s, size_t len) {
+void Reader::addRun(int x, int y, uint8_t style, const char* s, size_t len, int w, int verse, int word) {
   Run r;
   r.x = x;
   r.y = y;
+  r.w = w;
+  r.verse = verse < 0 ? NO_WORD : verse;
+  r.word = word < 0 ? NO_WORD : word;
   r.style = style;
   r.len = len > 255 ? 255 : len;
   r.off = text_.size();
@@ -135,6 +139,7 @@ void Reader::layout(M5Canvas& m, int width, int sizeIndex) {
   const lgfx::IFont* ital = fontFor(S_ITALIC);
   const lgfx::IFont* vnum = fontFor(S_VNUM);
   int space = widthOf(m, body, " ", 1);
+  space_ = space;
   // Verse number column: wide enough for "176" (Psalm 119), plus a gap.
   int gap = space;
   int textLeft = left_ + widthOf(m, vnum, "888", 3) + gap;
@@ -209,7 +214,7 @@ void Reader::layout(M5Canvas& m, int width, int sizeIndex) {
         x = lineLeft;
         y += lineH_;
       }
-      addRun(x, y, st, w, wl);
+      addRun(x, y, st, w, wl, ww, i, k);
       x += ww + space;
     }
 
@@ -245,10 +250,12 @@ void Reader::render(M5Canvas& c, const Theme& t, int top, int height, int scroll
       c.setFont(f);
       current = f;
     }
+    if (r.verse == hiVerse_ && r.word == hiWord_ && r.word != NO_WORD)
+      c.fillRoundRect(r.x - space_ / 3, sy - lineH_ / 8, r.w + 2 * (space_ / 3), lineH_ * 9 / 10, 8, t.bar);
     uint32_t col = t.text;
     if (r.style & S_VNUM) col = t.verseNum;
     else if (r.style & S_HEADING) col = t.heading;
-    else if (r.style & S_RED) col = t.red;
+    else if ((r.style & S_RED) && redLetters_) col = t.red;
     else if (r.style & S_ITALIC) col = t.italic;
     c.setTextColor(col);
     memcpy(buf, text_.data() + r.off, r.len);
@@ -271,4 +278,44 @@ int Reader::verseY(int index) const {
   if (verseY_.empty()) return 0;
   index = constrain(index, 0, (int)verseY_.size() - 1);
   return verseY_[index];
+}
+
+bool Reader::wordAt(int x, int y, int& verse, int& word) const {
+  // Words on the line under the finger; pick the one the finger is on, or the
+  // nearest one if the finger is in the gap between words.
+  const Run* best = nullptr;
+  int bestDist = space_ * 2;
+  for (const Run& r : runs_) {
+    if (r.word == NO_WORD) continue;
+    if (y < r.y - lineH_ / 6 || y >= r.y + lineH_ * 5 / 6) continue;
+    int d = x < r.x ? r.x - x : x > r.x + r.w ? x - (r.x + r.w) : 0;
+    if (d < bestDist) {
+      bestDist = d;
+      best = &r;
+    }
+  }
+  if (!best) return false;
+  verse = best->verse;
+  word = best->word;
+  return true;
+}
+
+namespace {
+// The k-th space-separated item of a line.
+std::string nth(const std::string& s, int k) {
+  std::vector<std::pair<size_t, size_t>> parts;
+  splitSpaces(s, parts);
+  if (k < 0 || k >= (int)parts.size()) return std::string();
+  return s.substr(parts[k].first, parts[k].second);
+}
+}  // namespace
+
+std::string Reader::wordText(int verse, int word) const {
+  if (verse < 0 || verse >= (int)verses_.size()) return std::string();
+  return nth(verses_[verse].text, word);
+}
+
+std::string Reader::wordTag(int verse, int word) const {
+  if (verse < 0 || verse >= (int)verses_.size()) return std::string();
+  return nth(verses_[verse].tags, word);
 }

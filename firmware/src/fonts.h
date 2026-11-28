@@ -4,6 +4,8 @@
 #include <FS.h>
 #include <M5GFX.h>
 
+#include <string>
+
 namespace rwfont {
 
 constexpr int BODY_SIZES[] = {24, 28, 34, 40, 48, 58};
@@ -26,5 +28,22 @@ int verseNumberSize(int sizeIndex);
 const lgfx::IFont* bold(int px);
 
 const String& error();
+
+// ---- Wellspring fonts (Greek, Hebrew and transliteration letters) ----
+// About 3.4 MB. Loaded only while Wellspring is turned on.
+bool loadWellspring(fs::FS& fs, const String& root);
+void unloadWellspring();
+bool wellspringLoaded();
+size_t wellspringBytes();
+// Text font for word studies: normal (30 px) or large (40 px).
+const lgfx::IFont* ws(bool large);
+// The big Greek or Hebrew word at the top of a word study (64 px).
+const lgfx::IFont* wsBig();
+// Turn text into what the Wellspring fonts draw: each Hebrew letter with its
+// vowel points becomes one character, in right-to-left display order. Other
+// text is unchanged. points=false drops the vowel points.
+std::string shape(const std::string& utf8, bool points);
+// True if the text contains any Hebrew letters.
+bool hasHebrew(const std::string& utf8);
 
 }  // namespace rwfont

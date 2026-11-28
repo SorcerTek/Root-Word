@@ -32,20 +32,39 @@ class Reader {
   // false: verses run on as paragraphs with small inline numbers.
   void setVersePerLine(bool on) { versePerLine_ = on; }
   bool versePerLine() const { return versePerLine_; }
+  // Words of Jesus in red (true) or in the normal text colour.
+  void setRedLetters(bool on) { redLetters_ = on; }
+
+  // Which word is at document position (x, y)? Gives the verse (0-based within
+  // the chapter) and the word's position in that verse. False if no word is there.
+  bool wordAt(int x, int y, int& verse, int& word) const;
+  // A verse of the loaded chapter, and one of its words and kjv_tags entries.
+  const VerseData& verse(int index) const { return verses_[index]; }
+  std::string wordText(int verse, int word) const;
+  std::string wordTag(int verse, int word) const;
+  // Draw a soft background behind one word (verse < 0: none).
+  void setHighlight(int verse, int word) {
+    hiVerse_ = verse;
+    hiWord_ = word;
+  }
 
  private:
   enum : uint8_t { S_ITALIC = 1, S_RED = 2, S_DIVINE = 4, S_VNUM = 8, S_HEADING = 16, S_TITLE = 32 };
   struct Run {
     int32_t y;
     int16_t x;
+    int16_t w;       // width in pixels
     uint8_t style;
     uint8_t len;
     uint32_t off;
+    uint16_t verse;  // for words of a verse: verse index and word index
+    uint16_t word;   // (NO_WORD for titles, verse numbers and headings)
   };
+  static constexpr uint16_t NO_WORD = 0xFFFF;
 
   const lgfx::IFont* fontFor(uint8_t style) const;
   void addWords(M5Canvas& m, const std::string& s, uint8_t style, int& x, int& y, bool& lineEmpty);
-  void addRun(int x, int y, uint8_t style, const char* s, size_t len);
+  void addRun(int x, int y, uint8_t style, const char* s, size_t len, int w = 0, int verse = -1, int word = -1);
 
   std::vector<VerseData> verses_;
   std::vector<std::string> headingsBefore_;  // per verse, joined with '\n'
@@ -55,6 +74,9 @@ class Reader {
   std::vector<int32_t> verseY_;
   std::string text_;
   bool versePerLine_ = true;
+  bool redLetters_ = true;
+  int hiVerse_ = -1, hiWord_ = -1;
+  int space_ = 8;
   int sizeIndex_ = 2;
   int lineH_ = 50;
   int left_ = 24, right_ = 696;

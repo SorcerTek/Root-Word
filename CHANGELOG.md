@@ -3,6 +3,25 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.4.0
+
+- **Wellspring**: tap a word in the reader to see the Greek or Hebrew word behind
+  it, how to say it, what it means in that verse, its grammar spelled out, and its
+  entry in Strong's dictionary. The tapped word stays highlighted when you go back.
+- Hebrew is drawn with its vowel points, right to left. Each letter with its points
+  is pre-drawn by a text shaper (`tools/make_wellspring_fonts.py`), because the
+  screen's font engine cannot place points itself.
+- **Settings** (Books > Settings): an on/off switch for every feature. A feature
+  that is off loads nothing. Switches: Wellspring (its fonts, about 3.4 MB, are
+  freed when off), Hebrew vowel points (shown only while Wellspring is on), one
+  verse per line, red letters, startup animation.
+- **About** page: version, free memory, SD card mode and the data credits that the
+  licences ask for.
+- The USB drive moved into Settings ("Copy files over USB"). After ejecting, the
+  reader returns to where you were.
+- New files on the SD card: `rootword/fonts/ws-30.vlw`, `ws-40.vlw`, `ws-64.vlw`,
+  `hebrew.txt` and `OFL-NotoSerifHebrew.txt`.
+
 ## 0.3.13
 
 - Fix: after the USB drive is ejected, the SD card's SPI pins are released so

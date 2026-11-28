@@ -160,6 +160,13 @@ bool Pack::loadChapter(int book, int chapter, std::vector<VerseData>& out) {
   return true;
 }
 
+bool Pack::readLine(const char* name, uint32_t line, std::string& out) {
+  std::vector<std::string> lines;
+  if (!readLines(name, line, 1, lines) || lines.empty()) return false;
+  out = std::move(lines[0]);
+  return true;
+}
+
 void Pack::headingsFor(uint32_t verse, std::vector<const Heading*>& out) const {
   out.clear();
   for (auto& h : headings_) {
