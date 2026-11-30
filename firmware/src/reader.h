@@ -44,11 +44,16 @@ class Reader {
   const VerseData& verse(int index) const { return verses_[index]; }
   std::string wordText(int verse, int word) const;
   std::string wordTag(int verse, int word) const;
+  // Document position (top of its line) of a word, or -1 if it is not in the chapter.
+  int wordY(int verse, int word) const;
+  int lineHeight() const { return lineH_; }
   // Draw a soft background behind one word (verse < 0: none).
   void setHighlight(int verse, int word) {
     hiVerse_ = verse;
     hiWord_ = word;
   }
+  int highlightVerse() const { return hiVerse_; }
+  int highlightWord() const { return hiWord_; }
 
  private:
   enum : uint8_t { S_ITALIC = 1, S_RED = 2, S_DIVINE = 4, S_VNUM = 8, S_HEADING = 16, S_TITLE = 32 };

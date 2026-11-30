@@ -3,6 +3,21 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.6.5
+
+- **Volume** in Settings (under Shema): − and + from 1 to 10, heard straight away, also while reading; remembered. The speaker's gain is raised (as in Uniden Connect), so it is louder than before.
+- **Headphones**: while Shema reads, plugging headphones into the 3.5 mm jack switches the speaker off, and unplugging switches it back on. The same voice goes to both ears, at the same volume setting.
+- Fixed: no sound from Shema, only a faint hiss. The USB code moved the chip's serial/debug USB onto GPIO 26 and 27, which carry the Tab5's audio data and clock to the sound chip; those USB pins are now switched off.
+- Fixed: the speaker is now started properly before reading (it used to start late, on its own).
+- Fixed: tapping Listen restarted the Tab5. The MP3 decoder needs about 16 KB of stack and the reading task had 8 KB; it now has 32 KB.
+
+## 0.6.0
+
+- **Shema**: the chapter read aloud through the Tab5's speaker. Tap **Listen** in the reader's bottom bar to start at the verse at the top of the screen; the same button pauses and carries on. At the end of a chapter Shema goes on to the next one. Changing the chapter yourself stops it.
+- **Lamplight** (switch under Shema): lights each word as it is read and keeps it in view (after a hand scroll, it waits a few seconds before following again). It needs the voice's word timings (`.tim` files); a voice without them still reads aloud.
+- **Voices**: each voice is a folder in `rootword/shema/` on the SD card. Settings > Voice (under Shema) goes through the voices on the card; About shows each voice's credit. First voice: the KJV read by AudioTreasure.com.
+- MP3 decoding by minimp3 (CC0). Shema uses no memory until Listen is tapped and frees it when stopped.
+
 ## 0.5.0
 
 - **Daily Bread**: each time Root Word starts, a verse is drawn at random and shown on a card above the chapter, in one of six soft colours (after the "Daily Bread" loaf of verse cards). Tap the card to open that verse; tap × to put it away and go back to where you stopped reading.

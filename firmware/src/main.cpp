@@ -4,6 +4,7 @@
 // switch to night mode. Root Word remembers where you stopped reading.
 // Wellspring: tap a word to see the Greek or Hebrew behind it.
 // Daily Bread: a verse drawn at random each time Root Word starts, on a card above the chapter.
+// Shema: the chapter read aloud; Lamplight lights each word as it is read.
 // Settings: every feature can be turned on and off (features.h).
 
 #include <M5Unified.h>
@@ -22,6 +23,7 @@
 #include "pack.h"
 #include "reader.h"
 #include "screen.h"
+#include "shema.h"
 #include "ui.h"
 #include "usbdisk.h"
 #include "wellspring.h"
@@ -46,6 +48,7 @@ enum ButtonId {
   BTN_USB,
   BTN_USB_DONE,
   BTN_SETTINGS,
+  BTN_LISTEN,
 };
 
 M5Canvas g_canvas(&M5.Display);
@@ -65,6 +68,9 @@ dailybread::Card g_card;  // Daily Bread: the card above the chapter shown at st
 bool g_cardShown = false;
 int g_cardBook = -1, g_cardChapter = 0;  // the chapter the card sits above
 int g_cardReturn = 0;     // where the reader was before the card took the top
+bool g_shemaNext = false;   // Shema is going on to the next chapter by itself
+uint32_t g_userScrollMs = 0; // last time the reader was scrolled by hand
+uint32_t g_lampCheckMs = 0;  // last time Lamplight looked at which word is being read
 Scroller g_scroll;
 Preferences g_prefs;
 
@@ -210,6 +216,8 @@ void loadSettings() {
   g_size = g_prefs.getUChar("size", rwfont::DEFAULT_BODY);
   g_night = g_prefs.getBool("night", false);
   g_scroll.pos = g_prefs.getUInt("scroll", 0);
+  shema::setVoice(g_prefs.getString("voice", ""));
+  shema::setLevel(g_prefs.getUChar("vol", 8));
   g_prefs.end();
   if (g_book < 0 || g_book > 65) g_book = 42;
   if (g_size < 0 || g_size >= rwfont::BODY_COUNT) g_size = rwfont::DEFAULT_BODY;
@@ -251,6 +259,7 @@ void openChapter(int book, int chapter, int scrollTo = 0) {
   // The card belongs to the chapter shown at startup; another chapter puts it away.
   // (Opening the same chapter again, e.g. after the USB drive, keeps it.)
   if (g_cardShown && (book != g_cardBook || chapter != g_cardChapter)) g_cardShown = false;
+  if (!g_shemaNext) shema::stop();
   if (!g_reader.load(g_pack, book, chapter)) {
     showMessage("Could not read this chapter from the SD card.");
     return;
@@ -461,16 +470,25 @@ void openAbout() {
   g_doc.para("Fonts: Gentium Plus (SIL International) and Noto Serif Hebrew (Google), under the SIL Open Font "
              "License 1.1.",
              small, Doc::BODY, 10);
+  // Shema voices: each voice.txt carries its own credit line.
+  for (auto& v : shema::voices(*g_pack.storage(), g_pack.root())) {
+    if (v.credit.isEmpty()) continue;
+    g_doc.para(std::string("Shema voice \xE2\x80\x9C") + v.name.c_str() + "\xE2\x80\x9D: " + v.credit.c_str(), small,
+               Doc::BODY, 10);
+  }
   showDoc(Screen::About, "About");
 }
 
 // ---- Settings: a switch for every feature, plus USB and About.
+constexpr int VOL_BTN = 84;  // size of the Volume row's − and + buttons
+
 struct SettingsRow {
-  enum Kind : uint8_t { SWITCH, USB, ABOUT } kind;
+  enum Kind : uint8_t { SWITCH, VOICE, VOLUME, USB, ABOUT } kind;
   int8_t feature;
   int y, h;
 };
 std::vector<SettingsRow> g_rows;
+std::vector<shema::Voice> g_voices;  // Shema voices on the card (read when Settings opens)
 String g_settingsNote;  // shown at the top after a switch could not be turned on
 int g_settingsH = 0;
 
@@ -503,6 +521,7 @@ constexpr int ROW_M = 20;        // outside margin
 constexpr int SWITCH_W = 104, SWITCH_H = 56;
 
 int rowIndent(const SettingsRow& r) {
+  if (r.kind == SettingsRow::VOICE || r.kind == SettingsRow::VOLUME) return 44;
   return r.kind == SettingsRow::SWITCH && features::info((features::Id)r.feature).parent >= 0 ? 44 : 0;
 }
 
@@ -519,6 +538,12 @@ void layoutSettings() {
     r.h = 70 + 34 * (int)wrap(inf.about, rwfont::body(0, rwfont::REGULAR), textW).size();
     g_rows.push_back(r);
     y += r.h + 14;
+    if (i == features::SHEMA && features::on(features::SHEMA)) {  // the voice choice sits under Shema
+      g_rows.push_back({SettingsRow::VOICE, -1, y, 136});
+      y += 136 + 14;
+      g_rows.push_back({SettingsRow::VOLUME, -1, y, 136});
+      y += 136 + 14;
+    }
   }
   y += 50;  // "More" heading
   g_rows.push_back({SettingsRow::USB, -1, y, 120});
@@ -528,9 +553,17 @@ void layoutSettings() {
   g_settingsH = y + 30;
 }
 
+// The chosen voice, or the first one on the card.
+const shema::Voice* currentVoice() {
+  for (auto& v : g_voices)
+    if (v.folder == shema::voice()) return &v;
+  return g_voices.empty() ? nullptr : &g_voices[0];
+}
+
 void openSettings() {
   leaveReader();
   g_settingsNote = "";
+  g_voices = shema::voices(*g_pack.storage(), g_pack.root());
   layoutSettings();
   g_scroll.stop();
   g_scroll.pos = 0;
@@ -567,7 +600,7 @@ void drawSettings(const Theme& t, int scroll) {
   g_canvas.drawString("Features", ROW_M + 10, (g_rows.empty() ? y : y0 + g_rows[0].y) - 44);
   for (auto& r : g_rows) {
     int ry = y0 + r.y;
-    if (r.kind != SettingsRow::SWITCH && !moreDone) {
+    if ((r.kind == SettingsRow::USB || r.kind == SettingsRow::ABOUT) && !moreDone) {
       g_canvas.setFont(rwfont::bold(26));
       g_canvas.setTextColor(t.heading);
       g_canvas.drawString("More", ROW_M + 10, ry - 44);
@@ -592,6 +625,49 @@ void drawSettings(const Theme& t, int scroll) {
         ly += 34;
       }
       drawSwitch(x + w - 20 - SWITCH_W, ry + (r.h - SWITCH_H) / 2, features::on((features::Id)r.feature), t);
+    } else if (r.kind == SettingsRow::VOICE) {
+      const shema::Voice* v = currentVoice();
+      String title = v ? String("Voice: " + v->name) : String("Voice");
+      String about = !v ? String("No voices on the SD card yet. Copy a voice folder into rootword/shema.")
+                     : g_voices.size() > 1 ? String(v->about + (v->about.isEmpty() ? "" : " ") + "Tap for another voice.")
+                                           : v->about;
+      g_canvas.drawString(title.c_str(), x + 20, ry + 18);
+      g_canvas.setFont(small);
+      g_canvas.setTextColor(t.heading);
+      int ly = ry + 62;
+      for (auto& l : wrap(about, small, w - 80)) {
+        if (ly > ry + r.h - 34) break;
+        g_canvas.drawString(l.c_str(), x + 20, ly);
+        ly += 34;
+      }
+      if (g_voices.size() > 1) {
+        g_canvas.setFont(rwfont::bold(36));
+        g_canvas.setTextColor(t.buttonText);
+        g_canvas.setTextDatum(textdatum_t::middle_right);
+        g_canvas.drawString("\xE2\x80\xBA", x + w - 30, ry + r.h / 2);  // ›
+        g_canvas.setTextDatum(textdatum_t::top_left);
+      }
+    } else if (r.kind == SettingsRow::VOLUME) {
+      char title[32];
+      snprintf(title, sizeof(title), "Volume: %d of %d", shema::level(), shema::MAX_LEVEL);
+      g_canvas.drawString(title, x + 20, ry + 18);
+      g_canvas.setFont(small);
+      g_canvas.setTextColor(t.heading);
+      g_canvas.drawString(shema::headphones() ? "Headphones plugged in: the speaker is off."
+                                              : "Tap \xE2\x88\x92 or + (also while it reads).",
+                          x + 20, ry + 62);
+      // − and + buttons at the right end of the row.
+      for (int k = 0; k < 2; k++) {
+        int bx = x + w - (2 - k) * (VOL_BTN + 16);
+        int by = ry + (r.h - VOL_BTN) / 2;
+        g_canvas.fillRoundRect(bx, by, VOL_BTN, VOL_BTN, 14, t.bar);
+        g_canvas.drawRoundRect(bx, by, VOL_BTN, VOL_BTN, 14, t.line);
+        g_canvas.setFont(rwfont::bold(36));
+        g_canvas.setTextColor(t.buttonText);
+        g_canvas.setTextDatum(textdatum_t::middle_center);
+        g_canvas.drawString(k == 0 ? "\xE2\x88\x92" : "+", bx + VOL_BTN / 2, by + VOL_BTN / 2);
+        g_canvas.setTextDatum(textdatum_t::top_left);
+      }
     } else {
       const char* title = r.kind == SettingsRow::USB ? "Copy files over USB" : "About Root Word";
       const char* about = r.kind == SettingsRow::USB ? "Show the SD card on a computer as a drive."
@@ -634,6 +710,13 @@ void toggleFeature(features::Id id) {
         g_relayout = true;
       }
       break;
+    case features::SHEMA:
+    case features::LAMPLIGHT:
+      if (!on) {
+        if (id == features::SHEMA) shema::stop();  // frees its buffers
+        g_reader.setHighlight(-1, -1);
+      }
+      break;
     default: break;
   }
   features::set(id, on);
@@ -644,11 +727,43 @@ void toggleFeature(features::Id id) {
   g_dirty = true;
 }
 
+// Settings: tap the Voice row to go on to the next voice on the card.
+void nextVoice() {
+  if (g_voices.size() < 2) return;
+  const shema::Voice* v = currentVoice();
+  size_t i = v ? (size_t)(v - g_voices.data()) : 0;
+  const shema::Voice& next = g_voices[(i + 1) % g_voices.size()];
+  shema::stop();  // the next Listen starts in the new voice
+  g_reader.setHighlight(-1, -1);
+  shema::setVoice(next.folder);
+  g_prefs.begin("rootword", false);
+  g_prefs.putString("voice", next.folder);
+  g_prefs.end();
+  g_dirty = true;
+}
+
+// Settings: the − and + buttons on the Volume row (the rest of the row does nothing).
+void volumeTap(int x, const SettingsRow& r) {
+  int right = W - ROW_M;
+  int minusX = right - 2 * (VOL_BTN + 16), plusX = right - (VOL_BTN + 16);
+  int step = x >= plusX - 8 ? +1 : x >= minusX - 8 ? -1 : 0;
+  if (!step) return;
+  int l = shema::level() + step;
+  if (l < 1 || l > shema::MAX_LEVEL) return;
+  shema::setLevel(l);  // heard straight away if it is reading
+  g_prefs.begin("rootword", false);
+  g_prefs.putUChar("vol", (uint8_t)l);
+  g_prefs.end();
+  g_dirty = true;
+}
+
 void settingsTap(int x, int y) {
   int docY = y - BAR_H + (int)g_scroll.pos;
   for (auto& r : g_rows) {
     if (docY < r.y || docY >= r.y + r.h || x < ROW_M + rowIndent(r)) continue;
     if (r.kind == SettingsRow::SWITCH) toggleFeature((features::Id)r.feature);
+    else if (r.kind == SettingsRow::VOICE) nextVoice();
+    else if (r.kind == SettingsRow::VOLUME) volumeTap(x, r);
     else if (r.kind == SettingsRow::USB) openUsb();
     else openAbout();
     return;
@@ -664,13 +779,18 @@ void layoutButtons() {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BOOKS, "Books"});
     g_buttons.push_back({(int16_t)(170 + 2 * m), (int16_t)m, (int16_t)(W - 170 - 3 * m), (int16_t)(BAR_H - 2 * m),
                          BTN_TITLE, ""});
-    // Footer: ‹ Prev | A- | A+ | Night | Next ›
-    const int ids[] = {BTN_PREV, BTN_SMALLER, BTN_LARGER, BTN_NIGHT, BTN_NEXT};
-    const char* labels[] = {"‹ Prev", "A−", "A+", g_night ? "Day" : "Night", "Next ›"};
-    const int weights[] = {3, 2, 2, 3, 3};
-    int total = 13, avail = W - 6 * m, x = m, y = H - BAR_H + m;
-    for (int i = 0; i < 5; i++) {
+    // Footer: ‹ Prev | A- | A+ | Night | (Listen) | Next ›
+    bool listen = features::on(features::SHEMA);
+    const char* listenLabel = shema::active() && !shema::paused() ? "Pause" : "Listen";
+    const int ids[] = {BTN_PREV, BTN_SMALLER, BTN_LARGER, BTN_NIGHT, BTN_LISTEN, BTN_NEXT};
+    const char* labels[] = {"‹ Prev", "A−", "A+", g_night ? "Day" : "Night", listenLabel, "Next ›"};
+    const int weights[] = {3, 2, 2, 3, 3, 3};
+    int n = listen ? 6 : 5;
+    int total = listen ? 16 : 13, avail = W - (n + 1) * m, x = m, y = H - BAR_H + m;
+    for (int k = 0; k < n; k++) {
+      int i = (!listen && k == 4) ? 5 : k;  // without Shema: no Listen button
       int w = avail * weights[i] / total;
+      if (k == n - 1) w = W - m - x;  // last button takes what rounding left over
       g_buttons.push_back({(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)(BAR_H - 2 * m), ids[i], labels[i]});
       x += w + m;
     }
@@ -922,6 +1042,8 @@ const char* USB_CONNECTED =
 bool g_usbUsed = false;
 
 void openUsb() {
+  shema::stop();  // the card is about to be handed to the computer
+  g_reader.setHighlight(-1, -1);
   g_scroll.stop();
   g_scroll.pos = 0;
   g_scroll.setMax(0);
@@ -973,6 +1095,71 @@ void updateUsb() {
   }
 }
 
+// ---------------------------------------------------------------- Shema and Lamplight
+
+// The Listen / Pause button.
+void listen() {
+  if (shema::active()) {
+    if (shema::paused()) shema::resume();
+    else shema::pause();
+    g_dirty = true;  // button label
+    return;
+  }
+  // Start with the verse at the top of the screen.
+  int verse = g_scroll.pos <= 0 ? 0 : g_reader.verseAt((int)g_scroll.pos);
+  if (!shema::play(*g_pack.storage(), g_pack.root(), g_book, g_chapter, verse)) {
+    g_readerScroll = (int)g_scroll.pos;
+    g_doc.clear();
+    g_doc.para(shema::error(), rwfont::body(1, rwfont::REGULAR), Doc::BODY, 20);
+    g_doc.para("Shema reads from the shema folder inside rootword on the SD card. Copy it over from the "
+               "Shema audio pack (Settings, Copy files over USB), or turn Shema off in Settings.",
+               rwfont::body(1, rwfont::REGULAR), Doc::MUTED, 20);
+    showDoc(Screen::Word, "Shema");
+    return;
+  }
+  usbdisk::log("Root Word: Shema reading %s %d from verse %d, free PSRAM %u KB",
+               g_pack.book(g_book).name.c_str(), g_chapter, verse + 1,
+               (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+  g_dirty = true;
+}
+
+// Called every loop: go on to the next chapter, and move the Lamplight.
+void updateShema() {
+  bool hp = shema::headphones();
+  shema::poll();  // headphone jack
+  if (hp != shema::headphones() && g_screen == Screen::Settings) g_dirty = true;
+  if (shema::finishedChapter()) {
+    bool last = g_book == g_pack.bookCount() - 1 && g_chapter == g_pack.book(g_book).chapters;
+    if (!last && g_screen == Screen::Reader) {
+      g_shemaNext = true;
+      stepChapter(+1);
+      g_shemaNext = false;
+      if (!shema::play(*g_pack.storage(), g_pack.root(), g_book, g_chapter, 0)) g_dirty = true;
+    }
+    g_reader.setHighlight(-1, -1);
+    g_dirty = true;
+    return;
+  }
+  if (!shema::active()) return;
+  if (!features::on(features::LAMPLIGHT) || g_screen != Screen::Reader) return;
+  uint32_t now = millis();
+  if (now - g_lampCheckMs < 40 || g_scroll.moving()) return;
+  g_lampCheckMs = now;
+  int verse, word;
+  if (!shema::current(verse, word)) return;
+  if (verse == g_reader.highlightVerse() && word == g_reader.highlightWord()) return;
+  g_reader.setHighlight(verse, word);
+  // Keep the word being read in view, unless the reader was just scrolled by hand.
+  int y = g_reader.wordY(verse, word);
+  int viewH = H - 2 * BAR_H;
+  int lineH = g_reader.lineHeight();
+  if (y >= 0 && now - g_userScrollMs > 4000 &&
+      (y < (int)g_scroll.pos || y + 2 * lineH > (int)g_scroll.pos + viewH)) {
+    g_scroll.pos = constrain(y - viewH / 4, 0, std::max(0, g_reader.contentHeight() - viewH));
+  }
+  g_dirty = true;
+}
+
 void onButton(int id) {
   switch (id) {
     case BTN_BOOKS: openBooks(); break;
@@ -988,6 +1175,7 @@ void onButton(int id) {
       break;
     case BTN_USB: openUsb(); break;
     case BTN_SETTINGS: openSettings(); break;
+    case BTN_LISTEN: listen(); break;
     case BTN_USB_DONE: closeUsb(); break;
     case BTN_BACK:
       if (g_screen == Screen::Chapters) {
@@ -1011,7 +1199,10 @@ void handleInput() {
   int bottom = g_screen == Screen::Reader ? H - BAR_H : H;
   if (g_scroll.update(tap, top, bottom)) {
     g_scrolled = true;
-    if (g_screen == Screen::Reader) saveSoon();
+    if (g_screen == Screen::Reader) {
+      saveSoon();
+      g_userScrollMs = millis();
+    }
   }
   if (!tap.happened) return;
   if (g_screen == Screen::Message) {
@@ -1173,6 +1364,7 @@ void loop() {
     perfFrame(total - g_lastWaitUs, g_lastWaitUs);
   }
   perfReport();
+  updateShema();
   updateUsb();
   if (g_saveAt && millis() > g_saveAt) saveNow();
   delay(g_scroll.moving() ? 1 : 10);
