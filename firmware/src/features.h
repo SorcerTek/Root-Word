@@ -16,6 +16,8 @@ enum Id : uint8_t {
   HEBREW_POINTS,  // show Hebrew vowel points (part of Wellspring)
   DAILY_BREAD,    // a verse drawn at random at startup, on a card above the chapter
   DAILY_WHOLE,    // Daily Bread draws from the whole Bible, not dailybread.txt
+  SHEMA,          // read the chapter aloud
+  LAMPLIGHT,      // light each word as it is read (part of Shema)
   VERSE_PER_LINE, // each verse on its own line, numbers in the margin
   RED_LETTERS,    // words of Jesus in red
   BOOT_ANIMATION, // play the animation at startup

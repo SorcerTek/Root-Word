@@ -23,6 +23,9 @@ Guides for using Root Word: [docs/](docs/README.md)
   coloured card above the chapter; tap it to open that verse. The verses come
   from `rootword/dailybread.txt` (382 hand-picked, editable), or from the whole
   Bible (Settings > Any verse in the Bible)
+- **Shema**: the chapter read aloud (Listen in the bottom bar), going on to the
+  next chapter by itself. **Lamplight** lights each word as it is read. Voices
+  are folders in `rootword/shema/` on the SD card; pick one in Settings > Voice
 - **Settings**: every feature can be turned on or off; features that are off
   use no memory
 - Copy files to the SD card over USB (Settings > Copy files over USB)
@@ -72,3 +75,5 @@ Bible text and word data come from the CrossWire Bible Society (KJV), STEPBible
 by Tyndale House (Greek and Hebrew tagging, CC BY 4.0) and Open Scriptures
 (Strong's dictionaries, CC BY-SA). Full credits are written to `LICENSES.txt`
 in the SD card data. Fonts: Gentium Plus and Noto Serif Hebrew, SIL Open Font License.
+Shema: MP3 decoding by minimp3 (CC0). KJV audio recording by AudioTreasure.com
+(www.audiotreasure.com); the notice at the end of some chapters is kept as it is.

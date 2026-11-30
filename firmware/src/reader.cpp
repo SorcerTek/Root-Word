@@ -300,6 +300,12 @@ bool Reader::wordAt(int x, int y, int& verse, int& word) const {
   return true;
 }
 
+int Reader::wordY(int verse, int word) const {
+  for (const Run& r : runs_)
+    if (r.verse == verse && r.word == word) return r.y;
+  return -1;
+}
+
 namespace {
 // The k-th space-separated item of a line.
 std::string nth(const std::string& s, int k) {

@@ -64,6 +64,7 @@
 #include "esp32s3/rom/usb/usb_dc.h"
 #include "esp32s3/rom/usb/chip_usb_dw_wrapper.h"
 #elif CONFIG_IDF_TARGET_ESP32P4
+#include "hal/usb_serial_jtag_ll.h"  // Root Word: to turn off PHY 1's pads
 #endif
 
 typedef enum {
@@ -162,6 +163,11 @@ esp_err_t init_usb_hal(bool external_phy) {
   // Root Word: swap the two FS PHYs so the OTG controller drives FS PHY 0, the
   // pins that USB Serial/JTAG normally uses (the Tab5's USB-C port).
   usb_wrap_ll_phy_select(&USB_WRAP, 0);
+  // Root Word: that swap moves USB Serial/JTAG onto FS PHY 1, whose pads are
+  // GPIO 26/27: the Tab5's speaker data and bit clock (I2S DOUT/BCK to the
+  // ES8388). With its pads on, the PHY holds those lines and the speaker only
+  // hisses. Nothing is wired to PHY 1, so turn its pads off and let I2S have them.
+  usb_serial_jtag_ll_phy_enable_pad(false);
 #endif
   return ret;
 }

@@ -13,6 +13,8 @@ const Info INFO[COUNT] = {
      true, -1},
     {DAILY_WHOLE, "f_bwhole", "Any verse in the Bible",
      "Draw from the whole Bible instead of the hand-picked verses in dailybread.txt.", false, DAILY_BREAD},
+    {SHEMA, "f_shema", "Shema", "Hear the chapter read aloud. \u201CFaith cometh by hearing.\u201D", true, -1},
+    {LAMPLIGHT, "f_lamp", "Lamplight", "Light each word as it is read.", true, SHEMA},
     {VERSE_PER_LINE, "f_vpl", "One verse per line", "Start each verse on a new line, numbers in the margin.", true,
      -1},
     {RED_LETTERS, "f_red", "Red letters", "Show the words of Jesus in red.", true, -1},
