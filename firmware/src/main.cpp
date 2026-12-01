@@ -1438,6 +1438,7 @@ void setup() {
     dailybread::Verse v;
     if (dailybread::draw(g_pack, features::on(features::DAILY_WHOLE), v)) {
       g_card.set(v);
+      g_card.loadIcon(*g_pack.storage(), g_pack.root());  // the loaf picture, if it is on the card
       g_cardShown = true;
       g_cardBook = g_book;
       g_cardChapter = g_chapter;
@@ -1469,5 +1470,6 @@ void loop() {
   updateShema();
   updateUsb();
   if (g_saveAt && millis() > g_saveAt) saveNow();
+  if (!g_cardShown && g_card.hasIcon()) g_card.freeIcon();  // the card was put away
   delay(g_scroll.moving() ? 1 : 10);
 }

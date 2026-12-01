@@ -3,6 +3,10 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.6.9
+
+- **Daily Bread picture**: if `rootword/dailybread.png` is on the SD card (a small PNG, at most 96 pixels tall, transparent background), it is shown beside "Daily Bread" on the verse card. It is drawn on the card's colour, so it suits all six colours by day and by night. Without the file the card looks as before. The picture is only kept in memory while the card is shown.
+
 ## 0.6.8
 
 - USB drive mode works with large cards. On a 128 GB card formatted with the Mac's default 32 KB clusters, the file table is about 15 MB; the Mac reads all of it before showing the drive and gives up after 20 seconds, which at USB 1.1 speed it never reached. Format big cards as FAT32 with **64 KB clusters** (half the table): `sudo newfs_msdos -F 32 -c 128 -v M5TAB5 /dev/rdiskNs1` on a Mac.
