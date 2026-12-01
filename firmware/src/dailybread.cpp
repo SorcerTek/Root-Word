@@ -151,9 +151,48 @@ bool draw(Pack& pack, bool wholeBible, Verse& out) {
 // ---------------------------------------------------------------- the card
 
 namespace {
-constexpr int HEAD_H = 40;  // "Daily Bread" and the close button
+constexpr int HEAD_H = 40;  // "Daily Bread" and the close button (no picture)
+constexpr int ICON_MAX_H = 96;  // the picture is shown at most this tall
 constexpr int REF_H = 44;   // the reference line
 }  // namespace
+
+bool Card::loadIcon(fs::FS& fs, const String& root) {
+  freeIcon();
+  File f = fs.open(root + "/dailybread.png", "r");
+  if (!f) return false;
+  size_t n = f.size();
+  if (n < 33 || n > 512 * 1024) {
+    f.close();
+    return false;
+  }
+  png_.resize(n);
+  bool ok = f.read(png_.data(), n) == n;
+  f.close();
+  // Width and height from the PNG header (IHDR, big endian).
+  auto be32 = [&](size_t o) { return (int)((png_[o] << 24) | (png_[o + 1] << 16) | (png_[o + 2] << 8) | png_[o + 3]); };
+  if (!ok || memcmp(png_.data() + 1, "PNG", 3) != 0) {
+    freeIcon();
+    return false;
+  }
+  iconW_ = be32(16);
+  iconH_ = be32(20);
+  if (iconW_ <= 0 || iconH_ <= 0 || iconW_ > 400 || iconH_ > ICON_MAX_H) {
+    freeIcon();
+    return false;
+  }
+  return true;
+}
+
+void Card::freeIcon() {
+  std::vector<uint8_t>().swap(png_);
+  iconW_ = iconH_ = 0;
+  if (icon_) {
+    icon_->deleteSprite();
+    delete icon_;
+    icon_ = nullptr;
+  }
+  iconFill_ = 0xFFFFFFFFu;
+}
 
 int Card::layout(M5Canvas& m, int width, int sizeIndex) {
   width_ = width;
@@ -185,7 +224,8 @@ int Card::layout(M5Canvas& m, int width, int sizeIndex) {
   }
   if (!line.empty()) lines_.push_back(line);
 
-  boxH_ = pad_ + HEAD_H + 10 + (int)lines_.size() * lineH_ + 6 + REF_H + pad_ - 10;
+  headH_ = hasIcon() ? iconH_ : HEAD_H;
+  boxH_ = pad_ + headH_ + 10 + (int)lines_.size() * lineH_ + 6 + REF_H + pad_ - 10;
   height_ = 18 + boxH_ + 10;
   return height_;
 }
@@ -198,21 +238,45 @@ void Card::render(M5Canvas& c, const Theme& t, bool night, int y, int clipTop, i
   c.fillRoundRect(x, top, w, boxH_, 18, fill);
   c.drawRoundRect(x, top, w, boxH_, 18, t.line);
 
-  // Header: "Daily Bread" on the left, × on the right.
+  // Header: the loaf picture (if any) and "Daily Bread" on the left, × on the right.
+  int titleX = x + pad_;
+  int midY = top + pad_ + headH_ / 2 - (hasIcon() ? 0 : 6);
+  if (hasIcon()) {
+    if (!icon_ || iconFill_ != fill) {  // draw it once on this card colour
+      if (!icon_) {
+        icon_ = new M5Canvas();
+        icon_->setPsram(true);
+        icon_->setColorDepth(16);
+        if (!icon_->createSprite(iconW_, iconH_)) {
+          delete icon_;
+          icon_ = nullptr;
+        }
+      }
+      if (icon_) {
+        icon_->fillSprite(fill);
+        icon_->drawPng(png_.data(), png_.size(), 0, 0);
+        iconFill_ = fill;
+      }
+    }
+    if (icon_) {
+      icon_->pushSprite(&c, x + pad_ - 6, top + pad_ - 6);
+      titleX = x + pad_ - 6 + iconW_ + 14;
+    }
+  }
   c.setTextDatum(textdatum_t::middle_left);
-  c.setFont(rwfont::bold(26));
+  c.setFont(rwfont::bold(hasIcon() ? 30 : 26));
   c.setTextColor(t.verseNum);
-  c.drawString("Daily Bread", x + pad_, top + pad_ + HEAD_H / 2 - 6);
+  c.drawString("Daily Bread", titleX, midY);
   c.setTextDatum(textdatum_t::middle_center);
   c.setFont(rwfont::bold(36));
   c.setTextColor(t.heading);
-  c.drawString("\xC3\x97", x + w - pad_ - 14, top + pad_ + HEAD_H / 2 - 8);  // ×
+  c.drawString("\xC3\x97", x + w - pad_ - 14, midY - 2);  // ×
 
   // The verse.
   c.setTextDatum(textdatum_t::top_left);
   c.setFont(font_);
   c.setTextColor(t.text);
-  int ly = top + pad_ + HEAD_H + 10;
+  int ly = top + pad_ + headH_ + 10;
   for (auto& l : lines_) {
     c.drawString(l.c_str(), x + pad_, ly);
     ly += lineH_;
@@ -232,7 +296,7 @@ Card::Hit Card::hit(int x, int y) const {
   int bx = margin_, bw = width_ - 2 * margin_, top = 18;
   if (y < top || y >= top + boxH_ || x < bx || x >= bx + bw) return NONE;
   // A generous corner for the close button (fingers are wide).
-  if (x >= bx + bw - pad_ - 80 && y < top + pad_ + HEAD_H + 20) return CLOSE;
+  if (x >= bx + bw - pad_ - 80 && y < top + pad_ + headH_ + 20) return CLOSE;
   return OPEN;
 }
 

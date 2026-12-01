@@ -7,6 +7,7 @@
 // "Any verse in the Bible" switch is on. See tools/FORMAT.md.
 #pragma once
 
+#include <FS.h>
 #include <M5Unified.h>
 
 #include <string>
@@ -36,6 +37,11 @@ const String& error();
 class Card {
  public:
   void set(const Verse& v) { verse_ = v; }
+  // The loaf picture beside "Daily Bread" (rootword/dailybread.png on the SD
+  // card). Without the file the card has no picture. freeIcon() lets go of it.
+  bool loadIcon(fs::FS& fs, const String& root);
+  void freeIcon();
+  bool hasIcon() const { return !png_.empty(); }
   const Verse& verse() const { return verse_; }
   // Break the verse into lines for a page `width` wide; sizeIndex follows the
   // reader's text size. Returns the height the card takes, gap below included.
@@ -53,6 +59,12 @@ class Card {
   std::vector<std::string> lines_;
   const lgfx::IFont* font_ = nullptr;
   int lineH_ = 40, width_ = 0, height_ = 0, boxH_ = 0, margin_ = 0, pad_ = 0;
+  int headH_ = 40;  // header row: taller when there is a picture
+  std::vector<uint8_t> png_;
+  int iconW_ = 0, iconH_ = 0;
+  // The picture drawn once on the card's colour, so scrolling only copies it.
+  mutable M5Canvas* icon_ = nullptr;
+  mutable uint32_t iconFill_ = 0xFFFFFFFFu;
 };
 
 }  // namespace dailybread
