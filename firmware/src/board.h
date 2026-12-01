@@ -28,6 +28,9 @@ bool sdWriteSectors(uint32_t sector, const uint8_t* buf, uint32_t count);
 
 // Short description of how the SD card was mounted (for the About screen).
 const char* sdMode();
+// USB drive mode: move several sectors per card command (fast) or one (slow, as before 0.6.7).
+void setMultiSector(bool on);
+bool multiSector();
 
 // Human readable board name.
 const char* name();

@@ -47,6 +47,8 @@ enum ButtonId {
   BTN_BACK,
   BTN_USB,
   BTN_USB_DONE,
+  BTN_USB_RECONNECT,
+  BTN_USB_SAFE,
   BTN_SETTINGS,
   BTN_LISTEN,
 };
@@ -847,7 +849,11 @@ void layoutButtons() {
   } else if (g_screen == Screen::Settings || g_screen == Screen::Word || g_screen == Screen::About) {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK, "\xE2\x80\xB9 Back"});
   } else if (g_screen == Screen::Usb) {
-    g_buttons.push_back({(int16_t)(W / 2 - 150), (int16_t)(H - 220), 300, 100, BTN_USB_DONE, "Done"});
+    int bw = (W - 4 * 30) / 3;
+    g_buttons.push_back({(int16_t)30, (int16_t)(H - 220), (int16_t)bw, 100, BTN_USB_RECONNECT, "Reconnect"});
+    g_buttons.push_back({(int16_t)(60 + bw), (int16_t)(H - 220), (int16_t)bw, 100, BTN_USB_SAFE,
+                         board::multiSector() ? "Fast: on" : "Fast: off"});
+    g_buttons.push_back({(int16_t)(90 + 2 * bw), (int16_t)(H - 220), (int16_t)bw, 100, BTN_USB_DONE, "Done"});
   }
 }
 
@@ -961,6 +967,8 @@ void present(int y0, int y1) {
   M5.Display.clearClipRect();
 }
 
+void drawUsbStatus(const Theme& t);
+
 void render() {
   const Theme& t = theme();
   layoutButtons();
@@ -968,6 +976,7 @@ void render() {
     drawMessage(t);
   } else if (g_screen == Screen::Usb) {
     drawMessage(t);
+    drawUsbStatus(t);
     for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(36));
   } else if (g_screen == Screen::Settings || g_screen == Screen::Word || g_screen == Screen::About) {
     g_canvas.fillScreen(t.bg);
@@ -1084,6 +1093,32 @@ const char* USB_CONNECTED =
     "Root Word goes back to reading by itself.";
 
 bool g_usbUsed = false;
+uint32_t g_usbShownMs = 0, g_usbStatusMs = 0;
+uint32_t g_usbLastKB = 0, g_usbLastMs = 0;
+float g_usbSpeed = 0;  // MB/s over the last half second
+
+// Live status under the message: is the computer connected, how much has moved,
+// and how fast. Helps tell "the computer never saw it" from "it is slow".
+void drawUsbStatus(const Theme& t) {
+  int y = H - 420;
+  const lgfx::IFont* f = rwfont::body(0, rwfont::REGULAR);
+  g_canvas.setFont(f);
+  g_canvas.setTextColor(t.heading);
+  char line[96];
+  bool conn = usbdisk::connected();
+  snprintf(line, sizeof(line), "Computer: %s", conn ? "connected" : "not connected yet");
+  g_canvas.drawString(line, 60, y);
+  snprintf(line, sizeof(line), "Card: %s, %s", board::sdMode(),
+           board::multiSector() ? "several sectors at a time" : "one sector at a time");
+  g_canvas.drawString(line, 60, y + 44);
+  snprintf(line, sizeof(line), "Read %.1f MB, written %.1f MB, now %.2f MB/s", usbdisk::readKB() / 1024.0,
+           usbdisk::writtenKB() / 1024.0, g_usbSpeed);
+  g_canvas.drawString(line, 60, y + 88);
+  g_canvas.drawString(usbdisk::trouble().c_str(), 60, y + 132);
+  if (!conn && millis() - g_usbShownMs > 8000) {
+    g_canvas.drawString("Not seen yet? Tap Reconnect, or try another cable or port.", 60, y + 176);
+  }
+}
 
 void openUsb() {
   shema::stop();  // the card is about to be handed to the computer
@@ -1094,6 +1129,10 @@ void openUsb() {
   g_screen = Screen::Usb;
   if (usbdisk::start()) {
     g_usbUsed = false;
+    g_usbShownMs = millis();
+    g_usbLastKB = 0;
+    g_usbLastMs = millis();
+    g_usbSpeed = 0;
     g_message = USB_WAITING;
   } else {
     g_message = String(usbdisk::status()) + " Tap Done to go back.";
@@ -1135,6 +1174,15 @@ void updateUsb() {
   if (usbdisk::used() && !g_usbUsed) {
     g_usbUsed = true;
     g_message = USB_CONNECTED;
+    g_dirty = true;
+  }
+  uint32_t now = millis();
+  if (now - g_usbStatusMs >= 500) {  // refresh the status lines twice a second
+    uint32_t kb = usbdisk::readKB() + usbdisk::writtenKB();
+    g_usbSpeed = (kb - g_usbLastKB) / 1024.0f / ((now - g_usbLastMs) / 1000.0f);
+    g_usbLastKB = kb;
+    g_usbLastMs = now;
+    g_usbStatusMs = now;
     g_dirty = true;
   }
 }
@@ -1222,6 +1270,15 @@ void onButton(int id) {
     case BTN_SETTINGS: openSettings(); break;
     case BTN_LISTEN: listen(); break;
     case BTN_USB_DONE: closeUsb(); break;
+    case BTN_USB_SAFE:  // switch multi-sector transfers, then let the computer start over
+      board::setMultiSector(!board::multiSector());
+      usbdisk::reconnect();
+      g_dirty = true;
+      break;
+    case BTN_USB_RECONNECT:
+      usbdisk::reconnect();
+      g_dirty = true;
+      break;
     case BTN_BACK:
       if (g_screen == Screen::Chapters) {
         openBooks();
