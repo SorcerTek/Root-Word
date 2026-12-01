@@ -29,6 +29,28 @@ constexpr Theme THEME_NIGHT = {
     0x1E1E1Eu, 0xE0D6C2u, 0x2C2C2Cu, 0xE0D6C2u, 0x333333u,
 };
 
+// Lamplight: the colour of the box behind the word being read, and of the word
+// on it. AUTO is orange at night and dark green by day.
+struct LampColor {
+  const char* name;
+  uint32_t fill, text;
+};
+constexpr LampColor LAMP_COLORS[] = {
+    {"Auto", 0, 0},
+    {"Orange", 0xFF8C1Au, 0x111111u},
+    {"Yellow", 0xFFD84Au, 0x111111u},
+    {"Green", 0x4CC764u, 0x111111u},
+    {"Dark green", 0x1E6B2Eu, 0xFFFFFFu},
+    {"Blue", 0x2F6FD6u, 0xFFFFFFu},
+    {"Pink", 0xF06FAEu, 0x111111u},
+    {"Red", 0xC62828u, 0xFFFFFFu},
+};
+constexpr int LAMP_COLOR_COUNT = sizeof(LAMP_COLORS) / sizeof(LAMP_COLORS[0]);
+inline const LampColor& lampColor(int i, bool night) {
+  if (i <= 0 || i >= LAMP_COLOR_COUNT) return LAMP_COLORS[night ? 1 : 4];
+  return LAMP_COLORS[i];
+}
+
 struct Button {
   int16_t x = 0, y = 0, w = 0, h = 0;
   int id = 0;

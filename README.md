@@ -24,7 +24,8 @@ Guides for using Root Word: [docs/](docs/README.md)
   from `rootword/dailybread.txt` (382 hand-picked, editable), or from the whole
   Bible (Settings > Any verse in the Bible)
 - **Shema**: the chapter read aloud (Listen in the bottom bar), going on to the
-  next chapter by itself. **Lamplight** lights each word as it is read. Voices
+  next chapter by itself. **Lamplight** lights each word as it is read, in a colour you choose
+  (Settings > Lamplight color). Voices
   are folders in `rootword/shema/` on the SD card; pick one in Settings > Voice
 - **Settings**: every feature can be turned on or off; features that are off
   use no memory
