@@ -22,7 +22,8 @@ Guides for using Root Word: [docs/](docs/README.md)
 - **Daily Bread**: a verse drawn at random each time Root Word starts, on a
   coloured card above the chapter; tap it to open that verse. The verses come
   from `rootword/dailybread.txt` (382 hand-picked, editable), or from the whole
-  Bible (Settings > Any verse in the Bible)
+  Bible (Settings > Any verse in the Bible). Optional: a small picture beside
+  the card's title, from `rootword/dailybread.png` (PNG, up to 96 px tall)
 - **Shema**: the chapter read aloud (Listen in the bottom bar), going on to the
   next chapter by itself. **Lamplight** lights each word as it is read, in a colour you choose
   (Settings > Lamplight color). Voices
