@@ -285,6 +285,38 @@ def skeleton(w):
     return re.sub(r"(.)\1+", r"\1", s)
 
 
+SEEK_LICENSES = """Root Word - Seek index (rootword/seek): sources and licences
+
+- KJV text: public domain (CrossWire Bible Society module).
+- Strong's numbers per word (strong.bin, red.bin): from the STEPBible tagged KJV data,
+  Tyndale House, Cambridge, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+- Hebrew and Greek transliterations (strongk.txt): from the Open Scriptures Strong's
+  dictionaries, CC BY-SA (https://creativecommons.org/licenses/by-sa/4.0/). strongk.txt is
+  shared under the same licence.
+- Topics (tpost.bin, topics.bin): Nave's Topical Bible, R. A. Torrey's New Topical Textbook
+  and the Treasury of Scripture Knowledge, public domain (CrossWire SWORD modules).
+- Word and verse vectors (wvec.bin, vvec.bin): computed with model2vec potion-retrieval-32M,
+  Minish Lab, MIT licence:
+
+  MIT License. Copyright (c) 2024 Minish Lab.
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this
+  software and associated documentation files (the "Software"), to deal in the Software
+  without restriction, including without limitation the rights to use, copy, modify, merge,
+  publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons
+  to whom the Software is furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in all copies or
+  substantial portions of the Software.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+  INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+  PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+  FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+  OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+  DEALINGS IN THE SOFTWARE.
+
+- Everything else in the index (word lists, phrase table, the extra topics): Root Word.
+"""
+
+
 def build(a):
     pack = Pack(a.data)
     words = Words()
@@ -428,10 +460,7 @@ def build(a):
     meta = {"verses": NVERSES, "topics": len(topics), "terms": len(terms), "words": len(vocab), "dims": DIMS,
             "strong": NH + NG}
     (out / "seek.json").write_text(json.dumps(meta))
-    (out / "LICENSES.txt").write_text(
-        "Seek index: built from the KJV and its Strong's tags (public domain); Nave's Topical Bible, R. A. Torrey's\n"
-        "New Topical Textbook and the Treasury of Scripture Knowledge (public domain, CrossWire SWORD modules);\n"
-        "word meanings from model2vec potion-retrieval-32M (MIT licence, Minish Lab).\n", encoding="utf-8")
+    (out / "LICENSES.txt").write_text(SEEK_LICENSES, encoding="utf-8")
     print("done", meta, file=sys.stderr)
 
 
