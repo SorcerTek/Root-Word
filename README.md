@@ -84,3 +84,6 @@ by Tyndale House (Greek and Hebrew tagging, CC BY 4.0) and Open Scriptures
 in the SD card data. Fonts: Gentium Plus and Noto Serif Hebrew, SIL Open Font License.
 Shema: MP3 decoding by minimp3 (CC0). KJV audio recording by AudioTreasure.com
 (www.audiotreasure.com); the notice at the end of some chapters is kept as it is.
+Seek: Nave's Topical Bible, R. A. Torrey's New Topical Textbook and the Treasury of
+Scripture Knowledge (public domain, CrossWire SWORD modules); word meanings from model2vec
+potion-retrieval-32M (MIT licence, Minish Lab). See `seek/LICENSES.txt` in the Seek index.
