@@ -107,14 +107,16 @@ def write_tim(path: Path, records):
     path.write_bytes(data)
 
 
-def write_mp3(path: Path, wav: Path):
-    """Encode a WAV as constant bit rate mono MP3 (the firmware seeks by byte offset)."""
+def write_mp3(path: Path, wav: Path, filt: str = None, ffmpeg: str = "ffmpeg"):
+    """Encode a WAV as constant bit rate mono MP3 (the firmware seeks by byte offset).
+    filt: an optional ffmpeg audio filter (for example a voice's pitch/EQ)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        ["ffmpeg", "-loglevel", "error", "-y", "-i", str(wav), "-ac", "1", "-ar", str(MP3_RATE),
-         "-codec:a", "libmp3lame", "-b:a", f"{MP3_KBPS}k", "-write_xing", "0", "-id3v2_version", "0", "-map_metadata", "-1", str(path)],
-        check=True,
-    )
+    cmd = [ffmpeg, "-loglevel", "error", "-y", "-i", str(wav)]
+    if filt:
+        cmd += ["-af", filt]
+    cmd += ["-ac", "1", "-ar", str(MP3_RATE), "-codec:a", "libmp3lame", "-b:a", f"{MP3_KBPS}k", "-write_xing", "0",
+            "-id3v2_version", "0", "-map_metadata", "-1", "-f", "mp3", str(path)]
+    subprocess.run(cmd, check=True)
 
 
 def write_voice_info(out: Path, voice: str, name: str, about: str, credit: str):

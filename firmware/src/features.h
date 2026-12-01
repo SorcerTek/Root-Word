@@ -18,6 +18,7 @@ enum Id : uint8_t {
   DAILY_WHOLE,    // Daily Bread draws from the whole Bible, not dailybread.txt
   SHEMA,          // read the chapter aloud
   LAMPLIGHT,      // light each word as it is read (part of Shema)
+  SEEK,           // find a passage from a question in your own words
   VERSE_PER_LINE, // each verse on its own line, numbers in the margin
   RED_LETTERS,    // words of Jesus in red
   BOOT_ANIMATION, // play the animation at startup
