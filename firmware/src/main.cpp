@@ -14,6 +14,7 @@
 #include <lgfx/v1/platforms/esp32p4/Panel_DSI.hpp>
 
 #include "board.h"
+#include "seek.h"
 #include "boot.h"
 #include "dailybread.h"
 #include "doc.h"
@@ -34,7 +35,7 @@
 
 namespace {
 
-enum class Screen { Reader, Books, Chapters, Message, Usb, Settings, Word, About };
+enum class Screen { Reader, Books, Chapters, Message, Usb, Settings, Word, About, Seek };
 
 enum ButtonId {
   BTN_BOOKS = 1,
@@ -50,6 +51,7 @@ enum ButtonId {
   BTN_USB_RECONNECT,
   BTN_USB_SAFE,
   BTN_SETTINGS,
+  BTN_SEEK,
   BTN_LISTEN,
 };
 
@@ -209,6 +211,7 @@ std::vector<Button> g_buttons;
 const Theme& theme() { return g_night ? THEME_NIGHT : THEME_DAY; }
 
 int g_lampColor = 0;  // index into LAMP_COLORS (0: Auto)
+int g_battPct = -1;   // battery percentage shown in the top bar (-1: unknown)
 
 // Give the reader the Lamplight colours for the chosen colour and day/night.
 void applyLampColor() {
@@ -489,6 +492,11 @@ void openAbout() {
     g_doc.para(std::string("Shema voice \xE2\x80\x9C") + v.name.c_str() + "\xE2\x80\x9D: " + v.credit.c_str(), small,
                Doc::BODY, 10);
   }
+  if (g_pack.storage()->exists(g_pack.root() + "/seek/vocab.bin"))
+    g_doc.para("Seek: built from Nave's Topical Bible, R. A. Torrey's New Topical Textbook and the Treasury of "
+               "Scripture Knowledge (public domain), and the model2vec potion-retrieval-32M word meanings (MIT "
+               "licence, Minish Lab).",
+               small, Doc::BODY, 10);
   showDoc(Screen::About, "About");
 }
 
@@ -745,6 +753,9 @@ void toggleFeature(features::Id id) {
         g_relayout = true;
       }
       break;
+    case features::SEEK:
+      if (!on) seek::unload();  // frees its index
+      break;
     case features::SHEMA:
     case features::LAMPLIGHT:
       if (!on) {
@@ -823,8 +834,10 @@ void layoutButtons() {
   int m = 14;
   if (g_screen == Screen::Reader) {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BOOKS, "Books"});
-    g_buttons.push_back({(int16_t)(170 + 2 * m), (int16_t)m, (int16_t)(W - 170 - 3 * m), (int16_t)(BAR_H - 2 * m),
-                         BTN_TITLE, ""});
+    // The book/chapter button; the battery sits on the bar to its right.
+    int battW = g_battPct >= 0 ? 160 : 0;
+    g_buttons.push_back({(int16_t)(170 + 2 * m), (int16_t)m, (int16_t)(W - 170 - 3 * m - battW),
+                         (int16_t)(BAR_H - 2 * m), BTN_TITLE, ""});
     // Footer: ‹ Prev | A- | A+ | Night | (Listen) | Next ›
     bool listen = features::on(features::SHEMA);
     const char* listenLabel = shema::active() && !shema::paused() ? "Pause" : "Listen";
@@ -843,10 +856,14 @@ void layoutButtons() {
   } else if (g_screen == Screen::Books || g_screen == Screen::Chapters) {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK,
                          g_screen == Screen::Chapters ? "‹ Books" : "‹ Back"});
-    if (g_screen == Screen::Books)
+    if (g_screen == Screen::Books) {
       g_buttons.push_back(
           {(int16_t)(W - m - 190), (int16_t)m, 190, (int16_t)(BAR_H - 2 * m), BTN_SETTINGS, "Settings"});
-  } else if (g_screen == Screen::Settings || g_screen == Screen::Word || g_screen == Screen::About) {
+      if (features::on(features::SEEK))
+        g_buttons.push_back({(int16_t)(W / 2 - 110), (int16_t)m, 220, (int16_t)(BAR_H - 2 * m), BTN_SEEK, "Seek"});
+    }
+  } else if (g_screen == Screen::Settings || g_screen == Screen::Word || g_screen == Screen::About ||
+             g_screen == Screen::Seek) {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK, "\xE2\x80\xB9 Back"});
   } else if (g_screen == Screen::Usb) {
     int bw = (W - 4 * 30) / 3;
@@ -968,12 +985,16 @@ void present(int y0, int y1) {
 }
 
 void drawUsbStatus(const Theme& t);
+void drawSeek(const Theme& t);
+void drawBattery(const Theme& t, int x, int y, uint32_t bg);
 
 void render() {
   const Theme& t = theme();
   layoutButtons();
   if (g_screen == Screen::Message) {
     drawMessage(t);
+  } else if (g_screen == Screen::Seek) {
+    drawSeek(t);
   } else if (g_screen == Screen::Usb) {
     drawMessage(t);
     drawUsbStatus(t);
@@ -990,6 +1011,7 @@ void render() {
     g_canvas.drawString(title.c_str(), (W + 184) / 2, BAR_H / 2);
     g_canvas.setTextDatum(textdatum_t::top_left);
     for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+    drawBattery(t, W - 20, BAR_H / 2, t.bar);
   } else if (g_screen == Screen::Reader) {
     g_canvas.fillScreen(t.bg);
     g_ring = 0;
@@ -1002,6 +1024,7 @@ void render() {
       if (b.id == BTN_TITLE) {
         String title = g_pack.book(g_book).name + " " + String(g_chapter);
         g_canvas.setFont(rwfont::bold(36));
+        if (g_canvas.textWidth(title.c_str()) > b.w - 16) g_canvas.setFont(rwfont::bold(28));  // long book names
         g_canvas.setTextColor(t.barText);
         g_canvas.setTextDatum(textdatum_t::middle_center);
         g_canvas.drawString(title.c_str(), b.x + b.w / 2, b.y + b.h / 2);
@@ -1012,12 +1035,14 @@ void render() {
     }
     drawPerf(t);
     drawProgress(t);
+    drawBattery(t, W - 20, BAR_H / 2, t.bar);
   } else {
     g_canvas.fillScreen(t.bg);
     int selected = g_screen == Screen::Books ? g_book : (g_pickBook == g_book ? g_chapter : -1);
     g_grid.render(g_canvas, t, BAR_H, H - BAR_H, (int)g_scroll.pos, selected);
     drawBar(0, t);
-    String title = g_screen == Screen::Books ? String("Choose a book") : g_pack.book(g_pickBook).name;
+    String title = g_screen == Screen::Books ? String(features::on(features::SEEK) ? "" : "Choose a book")
+                                             : g_pack.book(g_pickBook).name;
     g_canvas.setFont(rwfont::bold(36));
     g_canvas.setTextColor(t.barText);
     g_canvas.setTextDatum(textdatum_t::middle_center);
@@ -1081,6 +1106,316 @@ void renderScroll() {
 }
 
 // ---------------------------------------------------------------- input
+
+// ---------------------------------------------------------------- battery
+
+// The Tab5 runs on two Li-ion cells in series. M5Unified reads the pack voltage
+// (INA226) and whether current flows in (charging). The voltage is smoothed and
+// turned into a percentage with a Li-ion curve, so the number does not jump.
+bool g_battCharging = false;
+float g_battCellMv = 0;    // smoothed voltage per cell
+uint32_t g_battMs = 0;
+
+int cellPercent(float mv) {
+  static const float V[] = {3400, 3550, 3650, 3700, 3750, 3800, 3850, 3920, 4000, 4100, 4180};
+  if (mv <= V[0]) return 0;
+  for (int i = 1; i < 11; i++) {
+    if (mv < V[i]) return (int)((i - 1) * 10 + 10 * (mv - V[i - 1]) / (V[i] - V[i - 1]));
+  }
+  return 100;
+}
+
+void updateBattery() {
+  uint32_t now = millis();
+  if (g_battMs && now - g_battMs < 5000) return;
+  g_battMs = now;
+  int mv = M5.Power.getBatteryVoltage();  // the whole pack
+  if (mv < 5000 || mv > 9000) return;     // no reading
+  float cell = mv / 2.0f;
+  g_battCellMv = g_battCellMv == 0 ? cell : g_battCellMv * 0.85f + cell * 0.15f;
+  bool charging = M5.Power.isCharging();
+  int pct = cellPercent(g_battCellMv);
+  // Move the shown number only by whole steps that last (no flicker at a boundary).
+  if (g_battPct < 0 || abs(pct - g_battPct) >= 2 || charging != g_battCharging) {
+    if (pct != g_battPct || charging != g_battCharging) g_dirty = true;
+    g_battPct = pct;
+    g_battCharging = charging;
+  }
+}
+
+// Battery outline with its fill, the percentage to its left, and a bolt when
+// charging. Right edge at x, centred on y.
+void drawBattery(const Theme& t, int x, int y, uint32_t bg) {
+  if (g_battPct < 0) return;
+  int bw = 40, bh = 20, bx = x - bw - 4, by = y - bh / 2;
+  uint32_t col = g_battPct <= 15 && !g_battCharging ? 0xC62828u : t.barText;
+  (void)bg;  // drawn on a freshly drawn bar or button, so nothing to clear
+  g_canvas.drawRoundRect(bx, by, bw, bh, 4, col);
+  g_canvas.fillRect(bx + bw, y - 4, 4, 8, col);
+  int fw = (bw - 6) * g_battPct / 100;
+  if (fw > 0) g_canvas.fillRect(bx + 3, by + 3, fw, bh - 6, col);
+  if (g_battCharging) {  // a small bolt over the battery
+    int cx = bx + bw / 2;
+    g_canvas.fillTriangle(cx + 3, by - 2, cx - 7, y + 1, cx + 1, y + 1, 0xF9A825u);
+    g_canvas.fillTriangle(cx - 3, by + bh + 2, cx + 7, y - 1, cx - 1, y - 1, 0xF9A825u);
+  }
+  g_canvas.setFont(rwfont::bold(22));
+  g_canvas.setTextColor(col);
+  g_canvas.setTextDatum(textdatum_t::middle_right);
+  g_canvas.drawString((String(g_battPct) + "%").c_str(), bx - 8, y);
+  g_canvas.setTextDatum(textdatum_t::top_left);
+}
+
+// ---------------------------------------------------------------- Seek
+
+// Find a passage from a question in your own words (see seek.h). The screen:
+// a text box, the results (scrolling), and an on-screen keyboard. A keyboard
+// attached to the Tab5 types into the same box (seekChar()).
+std::string g_seekText;
+std::vector<seek::Result> g_seekResults;
+String g_seekNote;            // shown instead of results (hint, "Seeking...", error)
+std::vector<int> g_seekRowY;  // document y of each result
+int g_seekDocH = 0;
+
+constexpr int SEEK_BOX_H = 88;
+constexpr int KEY_H = 96, KEY_GAP = 7;
+const char* KEY_ROWS[] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
+
+int seekKeyboardTop() { return H - (4 * (KEY_H + KEY_GAP) + KEY_GAP); }
+int seekResultsTop() { return BAR_H + 16 + SEEK_BOX_H + 12; }
+
+struct Key {
+  int x, y, w, h;
+  int ch;  // a letter, ' ', 8 (backspace), '\n' (seek), 1 (clear)
+  const char* label;
+};
+
+void seekKeys(std::vector<Key>& keys) {
+  keys.clear();
+  int top = seekKeyboardTop() + KEY_GAP;
+  int kw = (W - 11 * KEY_GAP) / 10;
+  for (int r = 0; r < 3; r++) {
+    const char* row = KEY_ROWS[r];
+    int n = strlen(row);
+    int x = (W - (n * kw + (n - 1) * KEY_GAP)) / 2;
+    if (r == 2) x = KEY_GAP + kw / 2;
+    int y = top + r * (KEY_H + KEY_GAP);
+    for (int i = 0; i < n; i++, x += kw + KEY_GAP) keys.push_back({x, y, kw, KEY_H, row[i], nullptr});
+    if (r == 2) keys.push_back({x, y, W - KEY_GAP - x, KEY_H, 8, "\xE2\x8C\xAB"});  // ⌫
+  }
+  int y = top + 3 * (KEY_H + KEY_GAP);
+  int cw = kw * 2;
+  keys.push_back({KEY_GAP, y, cw, KEY_H, 1, "Clear"});
+  keys.push_back({W - KEY_GAP - cw - kw / 2, y, cw + kw / 2, KEY_H, '\n', "Seek"});
+  keys.push_back({KEY_GAP * 2 + cw, y, W - 4 * KEY_GAP - 2 * cw - cw - kw / 2 + cw, KEY_H, ' ', "space"});
+  keys.back().w = (W - KEY_GAP - cw - kw / 2) - KEY_GAP - (KEY_GAP * 2 + cw);
+}
+
+void layoutSeekResults() {
+  g_seekRowY.clear();
+  int y = 8;
+  for (size_t i = 0; i < g_seekResults.size(); i++) {
+    g_seekRowY.push_back(y);
+    y += 46 + 2 * 38 + 22;  // reference, two lines of the verse, gap
+  }
+  g_seekDocH = y;
+  g_scroll.stop();
+  g_scroll.pos = 0;
+  g_scroll.setMax(g_seekDocH - (seekKeyboardTop() - seekResultsTop()));
+}
+
+void openSeek() {
+  leaveReader();
+  g_screen = Screen::Seek;
+  if (g_seekResults.empty() && g_seekNote.isEmpty())
+    g_seekNote = "Describe what you remember, in your own words: \"the man swallowed by a fish\", "
+                 "\"Jesus said he is God\", \"love is patient\". Then tap Seek.";
+  layoutSeekResults();
+  g_dirty = true;
+}
+
+void runSeek() {
+  if (g_seekText.find_first_not_of(' ') == std::string::npos) return;
+  g_seekResults.clear();
+  g_seekNote = seek::loaded() ? "Seeking..." : "Opening the Seek index (the first time takes a few seconds)...";
+  layoutSeekResults();
+  render();
+  if (!seek::loaded() && !seek::load(*g_pack.storage(), g_pack.root())) {
+    g_seekNote = seek::error();
+    g_dirty = true;
+    return;
+  }
+  std::vector<uint32_t> chapterFirst;
+  for (int i = 0; i <= 1189; i++) chapterFirst.push_back(g_pack.chapterFirstVerse(i));
+  std::vector<int> bookFirst;
+  for (int i = 0; i < g_pack.bookCount(); i++) bookFirst.push_back(g_pack.book(i).firstChapter);
+  if (!seek::search(g_seekText, chapterFirst, bookFirst, g_seekResults)) {
+    g_seekNote = seek::error();
+  } else {
+    g_seekNote = g_seekResults.empty() ? "Nothing found. Try other words." : "";
+  }
+  layoutSeekResults();
+  g_dirty = true;
+}
+
+// One character from the on-screen keyboard or an attached keyboard.
+void seekChar(int ch) {
+  if (ch == 8) {
+    if (!g_seekText.empty()) g_seekText.pop_back();
+  } else if (ch == 1) {
+    g_seekText.clear();
+  } else if (ch == '\n' || ch == '\r') {
+    runSeek();
+    return;
+  } else if (ch >= 32 && ch < 127 && g_seekText.size() < 120) {
+    g_seekText += (char)ch;
+  }
+  g_dirty = true;
+}
+
+String seekRef(const seek::Result& r) {
+  String s = g_pack.book(r.book).name + " " + String(r.chapter) + ":" + String(r.first);
+  if (r.last > r.first) s += "-" + String(r.last);
+  return s;
+}
+
+void seekTap(int x, int y) {
+  std::vector<Key> keys;
+  seekKeys(keys);
+  // Each key's touch area reaches halfway into the gaps around it.
+  for (auto& k : keys) {
+    int g = KEY_GAP / 2 + 1;
+    if (x >= k.x - g && x < k.x + k.w + g && y >= k.y - g && y < k.y + k.h + g) {
+      seekChar(k.ch);
+      return;
+    }
+  }
+  int top = seekResultsTop();
+  if (y < top || y >= seekKeyboardTop()) return;
+  int docY = y - top + (int)g_scroll.pos;
+  for (size_t i = 0; i < g_seekRowY.size(); i++) {
+    int y0 = g_seekRowY[i], y1 = i + 1 < g_seekRowY.size() ? g_seekRowY[i + 1] : g_seekDocH;
+    if (docY >= y0 && docY < y1) {
+      const seek::Result& r = g_seekResults[i];
+      openChapter(r.book, r.chapter, 0);
+      if (g_screen != Screen::Reader) return;
+      g_scroll.pos = g_reader.verseY(r.best - 1);
+      g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+      g_dirty = true;
+      return;
+    }
+  }
+}
+
+// Cut a verse to fit `lines` lines of `width` pixels, with "..." at the end.
+std::vector<std::string> seekLines(const std::string& text, int width, int lines) {
+  std::vector<std::string> out;
+  std::string line, word;
+  size_t i = 0;
+  auto fits = [&](const std::string& s) { return g_canvas.textWidth(s.c_str()) <= width; };
+  while (i <= text.size()) {
+    if (i == text.size() || text[i] == ' ') {
+      std::string test = line.empty() ? word : line + " " + word;
+      if (!line.empty() && !fits(test)) {
+        out.push_back(line);
+        line = word;
+        if ((int)out.size() == lines) break;
+      } else {
+        line = test;
+      }
+      word.clear();
+    } else {
+      word += text[i];
+    }
+    i++;
+  }
+  if ((int)out.size() < lines && !line.empty()) out.push_back(line);
+  if ((int)out.size() == lines && i < text.size()) {
+    std::string& last = out.back();
+    while (!last.empty() && !fits(last + "...")) last.pop_back();
+    last += "...";
+  }
+  return out;
+}
+
+void drawSeek(const Theme& t) {
+  g_canvas.fillScreen(t.bg);
+  int kbTop = seekKeyboardTop(), top = seekResultsTop();
+  // Results (or a note), clipped to their area.
+  g_canvas.setClipRect(0, top, W, kbTop - top);
+  int scroll = (int)g_scroll.pos;
+  if (!g_seekNote.isEmpty()) {
+    g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+    g_canvas.setTextColor(t.heading);
+    int y = top + 20;
+    for (auto& l : seekLines(g_seekNote.c_str(), W - 80, 8)) {
+      g_canvas.drawString(l.c_str(), 40, y);
+      y += 40;
+    }
+  }
+  for (size_t i = 0; i < g_seekResults.size(); i++) {
+    int y = top + g_seekRowY[i] - scroll;
+    if (y > kbTop || y + 140 < top) continue;
+    const seek::Result& r = g_seekResults[i];
+    g_canvas.setFont(rwfont::bold(30));
+    g_canvas.setTextColor(t.verseNum);
+    g_canvas.drawString(seekRef(r).c_str(), 32, y);
+    g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+    g_canvas.setTextColor(t.text);
+    std::string text = std::to_string(r.best) + " " + r.text;
+    int ly = y + 46;
+    for (auto& l : seekLines(text, W - 64, 2)) {
+      g_canvas.drawString(l.c_str(), 32, ly);
+      ly += 38;
+    }
+    g_canvas.drawFastHLine(32, y + 46 + 2 * 38 + 10, W - 64, t.line);
+  }
+  g_canvas.clearClipRect();
+
+  // The text box.
+  int bx = 24, by = BAR_H + 16, bw = W - 48;
+  g_canvas.fillRoundRect(bx, by, bw, SEEK_BOX_H, 16, t.button);
+  g_canvas.drawRoundRect(bx, by, bw, SEEK_BOX_H, 16, t.line);
+  g_canvas.setFont(rwfont::body(1, rwfont::REGULAR));
+  g_canvas.setTextDatum(textdatum_t::middle_left);
+  if (g_seekText.empty()) {
+    g_canvas.setTextColor(t.heading);
+    g_canvas.drawString("What do you remember?", bx + 20, by + SEEK_BOX_H / 2);
+  } else {
+    // Show the end of what was typed if it is too long for the box.
+    std::string shown = g_seekText + "|";
+    while (shown.size() > 1 && g_canvas.textWidth(shown.c_str()) > bw - 40) shown.erase(0, 1);
+    g_canvas.setTextColor(t.text);
+    g_canvas.drawString(shown.c_str(), bx + 20, by + SEEK_BOX_H / 2);
+  }
+  g_canvas.setTextDatum(textdatum_t::top_left);
+
+  // The keyboard.
+  g_canvas.fillRect(0, kbTop, W, H - kbTop, t.bar);
+  g_canvas.drawFastHLine(0, kbTop, W, t.line);
+  std::vector<Key> keys;
+  seekKeys(keys);
+  for (auto& k : keys) {
+    bool action = k.ch == '\n';
+    g_canvas.fillRoundRect(k.x, k.y, k.w, k.h, 12, action ? t.verseNum : t.button);
+    g_canvas.drawRoundRect(k.x, k.y, k.w, k.h, 12, t.line);
+    g_canvas.setFont(k.label && k.ch != 8 ? rwfont::bold(28) : rwfont::bold(36));
+    g_canvas.setTextColor(action ? t.bg : t.buttonText);
+    g_canvas.setTextDatum(textdatum_t::middle_center);
+    char one[2] = {(char)k.ch, 0};
+    g_canvas.drawString(k.label ? (k.ch == ' ' ? "" : k.label) : one, k.x + k.w / 2, k.y + k.h / 2);
+    g_canvas.setTextDatum(textdatum_t::top_left);
+  }
+
+  drawBar(0, t);
+  g_canvas.setFont(rwfont::bold(36));
+  g_canvas.setTextColor(t.barText);
+  g_canvas.setTextDatum(textdatum_t::middle_center);
+  g_canvas.drawString("Seek", (W + 184) / 2, BAR_H / 2);
+  g_canvas.setTextDatum(textdatum_t::top_left);
+  for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+  drawBattery(t, W - 20, BAR_H / 2, t.bar);
+}
 
 // ---------------------------------------------------------------- USB drive mode
 
@@ -1268,6 +1603,7 @@ void onButton(int id) {
       break;
     case BTN_USB: openUsb(); break;
     case BTN_SETTINGS: openSettings(); break;
+    case BTN_SEEK: openSeek(); break;
     case BTN_LISTEN: listen(); break;
     case BTN_USB_DONE: closeUsb(); break;
     case BTN_USB_SAFE:  // switch multi-sector transfers, then let the computer start over
@@ -1288,6 +1624,8 @@ void onButton(int id) {
         openSettings();
       } else if (g_screen == Screen::Word) {
         backToReader();
+      } else if (g_screen == Screen::Seek) {
+        openBooks();
       } else {
         backToReader();
       }
@@ -1299,6 +1637,10 @@ void handleInput() {
   Tap tap;
   int top = BAR_H;
   int bottom = g_screen == Screen::Reader ? H - BAR_H : H;
+  if (g_screen == Screen::Seek) {  // only the results scroll
+    top = seekResultsTop();
+    bottom = seekKeyboardTop();
+  }
   if (g_scroll.update(tap, top, bottom)) {
     g_scrolled = true;
     if (g_screen == Screen::Reader) {
@@ -1319,6 +1661,10 @@ void handleInput() {
       onButton(b.id);
       return;
     }
+  }
+  if (g_screen == Screen::Seek) {
+    seekTap(tap.x, tap.y);
+    return;
   }
   if (tap.y < top || tap.y >= bottom) return;
   if (g_screen == Screen::Reader) {
@@ -1468,6 +1814,7 @@ void loop() {
   }
   perfReport();
   updateShema();
+  updateBattery();
   updateUsb();
   if (g_saveAt && millis() > g_saveAt) saveNow();
   if (!g_cardShown && g_card.hasIcon()) g_card.freeIcon();  // the card was put away

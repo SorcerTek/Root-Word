@@ -3,6 +3,22 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.7.2
+
+- Fixed: in the reader, a lighter patch showed to the left of the battery symbol.
+
+## 0.7.1
+
+- **Battery**: the charge in percent and a battery symbol in the top bar (reader, Settings, Seek), with a bolt while charging, red at 15% and below. Read from the Tab5's battery voltage every 5 seconds, smoothed and turned into a percentage with a Li-ion curve, so the number does not jump about.
+- Seek keyboard: taller keys, and a tap between two keys goes to the nearest one.
+
+## 0.7.0
+
+- **Seek**: find a passage from what you remember of it, in your own words: "the man swallowed by a fish", "Jesus said he is God", "Nephilim after the flood", "love is patient". Tap **Seek** on the Books page, type with the on-screen keyboard, tap Seek, and tap a result to open it. Up to 20 passages, neighbouring verses joined into one ("John 11:38-44"), each with its best verse.
+- How it works, all on the Tab5 and offline: the question's words are matched against the verses (with modern words mapped to the KJV's: love/charity, armor/armour, you/thee), against the topics of Nave's Topical Bible and Torrey's Topical Textbook (as a whole and word by word), against the Hebrew and Greek words behind the text ("nephilim", "agape"), and against small word-meaning vectors. When you write "Jesus said...", his own words (the red letters) come first.
+- The index goes on the SD card as `rootword/seek/` (about 9 MB), built by `tools/make_seek_index.py`; `tools/seek_query.py` runs the same search on a computer for testing. Seek can be switched off in Settings, and then uses no memory.
+- New settings switch: Seek.
+
 ## 0.6.9
 
 - **Daily Bread picture**: if `rootword/dailybread.png` is on the SD card (a small PNG, at most 96 pixels tall, transparent background), it is shown beside "Daily Bread" on the verse card. It is drawn on the card's colour, so it suits all six colours by day and by night. Without the file the card looks as before. The picture is only kept in memory while the card is shown.

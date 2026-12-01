@@ -24,6 +24,9 @@ Guides for using Root Word: [docs/](docs/README.md)
   from `rootword/dailybread.txt` (382 hand-picked, editable), or from the whole
   Bible (Settings > Any verse in the Bible). Optional: a small picture beside
   the card's title, from `rootword/dailybread.png` (PNG, up to 96 px tall)
+- **Seek**: find a passage from what you remember of it, in your own words
+  (Seek on the Books page). Needs `rootword/seek/` (build it with
+  `tools/make_seek_index.py`)
 - **Shema**: the chapter read aloud (Listen in the bottom bar), going on to the
   next chapter by itself. **Lamplight** lights each word as it is read, in a colour you choose
   (Settings > Lamplight color). Voices
