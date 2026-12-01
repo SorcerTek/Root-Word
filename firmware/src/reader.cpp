@@ -250,10 +250,11 @@ void Reader::render(M5Canvas& c, const Theme& t, int top, int height, int scroll
       c.setFont(f);
       current = f;
     }
-    if (r.verse == hiVerse_ && r.word == hiWord_ && r.word != NO_WORD)
-      c.fillRoundRect(r.x - space_ / 3, sy - lineH_ / 8, r.w + 2 * (space_ / 3), lineH_ * 9 / 10, 8, t.bar);
+    bool lit = r.verse == hiVerse_ && r.word == hiWord_ && r.word != NO_WORD;
+    if (lit) c.fillRoundRect(r.x - space_ / 3, sy - lineH_ / 8, r.w + 2 * (space_ / 3), lineH_ * 9 / 10, 8, hiFill_);
     uint32_t col = t.text;
-    if (r.style & S_VNUM) col = t.verseNum;
+    if (lit) col = hiText_;
+    else if (r.style & S_VNUM) col = t.verseNum;
     else if (r.style & S_HEADING) col = t.heading;
     else if ((r.style & S_RED) && redLetters_) col = t.red;
     else if (r.style & S_ITALIC) col = t.italic;

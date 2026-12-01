@@ -47,10 +47,15 @@ class Reader {
   // Document position (top of its line) of a word, or -1 if it is not in the chapter.
   int wordY(int verse, int word) const;
   int lineHeight() const { return lineH_; }
-  // Draw a soft background behind one word (verse < 0: none).
+  // Draw a coloured box behind one word (verse < 0: none).
   void setHighlight(int verse, int word) {
     hiVerse_ = verse;
     hiWord_ = word;
+  }
+  // Colours of the highlight box and of the word drawn on it.
+  void setHighlightColors(uint32_t fill, uint32_t text) {
+    hiFill_ = fill;
+    hiText_ = text;
   }
   int highlightVerse() const { return hiVerse_; }
   int highlightWord() const { return hiWord_; }
@@ -83,6 +88,7 @@ class Reader {
   bool versePerLine_ = true;
   bool redLetters_ = true;
   int hiVerse_ = -1, hiWord_ = -1;
+  uint32_t hiFill_ = 0xFF8C1Au, hiText_ = 0x111111u;
   int space_ = 8;
   int sizeIndex_ = 2;
   int lineH_ = 50;

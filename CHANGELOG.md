@@ -3,6 +3,13 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.6.6
+
+- **Lamplight** is now easy to see: the word being read sits on a solid coloured box, drawn in a contrasting colour.
+- **Lamplight color** in Settings (under Lamplight): Auto (orange at night, dark green by day), Orange, Yellow, Green, Dark green, Blue, Pink or Red. Tap to go through them; a sample word shows the colour. Remembered.
+- The word you tapped for Wellspring is marked in the same colour.
+- Word timings (`.tim`) for the whole KJV voice are made with `tools/make_shema_timings.py` (forced alignment with torchaudio's MMS aligner). Fixed in it: times ran up to 2% late towards the end of a chapter.
+
 ## 0.6.5
 
 - **Volume** in Settings (under Shema): − and + from 1 to 10, heard straight away, also while reading; remembered. The speaker's gain is raised (as in Uniden Connect), so it is louder than before.

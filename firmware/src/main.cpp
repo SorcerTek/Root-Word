@@ -206,6 +206,14 @@ std::vector<Button> g_buttons;
 
 const Theme& theme() { return g_night ? THEME_NIGHT : THEME_DAY; }
 
+int g_lampColor = 0;  // index into LAMP_COLORS (0: Auto)
+
+// Give the reader the Lamplight colours for the chosen colour and day/night.
+void applyLampColor() {
+  const LampColor& lc = lampColor(g_lampColor, g_night);
+  g_reader.setHighlightColors(lc.fill, lc.text);
+}
+
 // ---------------------------------------------------------------- settings
 
 void loadSettings() {
@@ -218,7 +226,10 @@ void loadSettings() {
   g_scroll.pos = g_prefs.getUInt("scroll", 0);
   shema::setVoice(g_prefs.getString("voice", ""));
   shema::setLevel(g_prefs.getUChar("vol", 8));
+  g_lampColor = g_prefs.getUChar("lampcol", 0);
   g_prefs.end();
+  if (g_lampColor < 0 || g_lampColor >= LAMP_COLOR_COUNT) g_lampColor = 0;
+  applyLampColor();
   if (g_book < 0 || g_book > 65) g_book = 42;
   if (g_size < 0 || g_size >= rwfont::BODY_COUNT) g_size = rwfont::DEFAULT_BODY;
 }
@@ -483,7 +494,7 @@ void openAbout() {
 constexpr int VOL_BTN = 84;  // size of the Volume row's − and + buttons
 
 struct SettingsRow {
-  enum Kind : uint8_t { SWITCH, VOICE, VOLUME, USB, ABOUT } kind;
+  enum Kind : uint8_t { SWITCH, VOICE, VOLUME, LAMPCOLOR, USB, ABOUT } kind;
   int8_t feature;
   int y, h;
 };
@@ -522,6 +533,7 @@ constexpr int SWITCH_W = 104, SWITCH_H = 56;
 
 int rowIndent(const SettingsRow& r) {
   if (r.kind == SettingsRow::VOICE || r.kind == SettingsRow::VOLUME) return 44;
+  if (r.kind == SettingsRow::LAMPCOLOR) return 88;  // under Lamplight
   return r.kind == SettingsRow::SWITCH && features::info((features::Id)r.feature).parent >= 0 ? 44 : 0;
 }
 
@@ -543,6 +555,10 @@ void layoutSettings() {
       y += 136 + 14;
       g_rows.push_back({SettingsRow::VOLUME, -1, y, 136});
       y += 136 + 14;
+    }
+    if (i == features::LAMPLIGHT && features::on(features::LAMPLIGHT)) {  // its colour sits under it
+      g_rows.push_back({SettingsRow::LAMPCOLOR, -1, y, 120});
+      y += 120 + 14;
     }
   }
   y += 50;  // "More" heading
@@ -647,6 +663,23 @@ void drawSettings(const Theme& t, int scroll) {
         g_canvas.drawString("\xE2\x80\xBA", x + w - 30, ry + r.h / 2);  // ›
         g_canvas.setTextDatum(textdatum_t::top_left);
       }
+    } else if (r.kind == SettingsRow::LAMPCOLOR) {
+      const LampColor& lc = lampColor(g_lampColor, g_night);
+      String title = String("Lamplight color: ") + LAMP_COLORS[g_lampColor].name;
+      g_canvas.drawString(title.c_str(), x + 20, ry + 18);
+      g_canvas.setFont(small);
+      g_canvas.setTextColor(t.heading);
+      g_canvas.drawString(g_lampColor == 0 ? "Orange at night, dark green by day. Tap for another color."
+                                           : "Tap for another color.",
+                          x + 20, ry + 62);
+      // A sample word, lit the way Lamplight will show it.
+      const lgfx::IFont* f = rwfont::body(1, rwfont::REGULAR);
+      g_canvas.setFont(f);
+      int sw = g_canvas.textWidth("Light") + 36, sh = g_canvas.fontHeight() + 16;
+      int sx = x + w - 30 - sw, sy = ry + (r.h - sh) / 2;
+      g_canvas.fillRoundRect(sx, sy, sw, sh, 8, lc.fill);
+      g_canvas.setTextColor(lc.text);
+      g_canvas.drawString("Light", sx + 18, sy + 8);
     } else if (r.kind == SettingsRow::VOLUME) {
       char title[32];
       snprintf(title, sizeof(title), "Volume: %d of %d", shema::level(), shema::MAX_LEVEL);
@@ -742,6 +775,16 @@ void nextVoice() {
   g_dirty = true;
 }
 
+// Settings: tap the Lamplight color row to go on to the next colour.
+void nextLampColor() {
+  g_lampColor = (g_lampColor + 1) % LAMP_COLOR_COUNT;
+  applyLampColor();
+  g_prefs.begin("rootword", false);
+  g_prefs.putUChar("lampcol", (uint8_t)g_lampColor);
+  g_prefs.end();
+  g_dirty = true;
+}
+
 // Settings: the − and + buttons on the Volume row (the rest of the row does nothing).
 void volumeTap(int x, const SettingsRow& r) {
   int right = W - ROW_M;
@@ -764,6 +807,7 @@ void settingsTap(int x, int y) {
     if (r.kind == SettingsRow::SWITCH) toggleFeature((features::Id)r.feature);
     else if (r.kind == SettingsRow::VOICE) nextVoice();
     else if (r.kind == SettingsRow::VOLUME) volumeTap(x, r);
+    else if (r.kind == SettingsRow::LAMPCOLOR) nextLampColor();
     else if (r.kind == SettingsRow::USB) openUsb();
     else openAbout();
     return;
@@ -1170,6 +1214,7 @@ void onButton(int id) {
     case BTN_LARGER: changeSize(+1); break;
     case BTN_NIGHT:
       g_night = !g_night;
+      applyLampColor();
       g_dirty = true;
       saveSoon();
       break;
