@@ -14,13 +14,17 @@ const char* g_sdMode = "not mounted";
 bool g_sdmmc = false;  // true: SD_MMC, false: SD (SPI)
 int g_pdrv = -1;       // FatFs drive number of the SD_MMC card, found by findDrive()
 uint32_t g_multiFails = 0;  // failed multi-sector transfers
+bool g_multiOn = true;      // USB drive mode may use multi-sector transfers
 
-// SD_MMC only reads one sector per call. Find its FatFs drive number (by reading
-// sector 0 both ways) so USB drive mode can read and write many at once.
+// SD_MMC and SD (SPI) only move one sector per readRAW/writeRAW call, and in SPI
+// mode each single-sector write makes the card program and wait on its own:
+// that is what made USB drive mode crawl (0.1-0.2 MB/s). Find the card's FatFs
+// drive number (by reading sector 0 both ways) so USB drive mode can read and
+// write many sectors in one command (SD multi-block read/write) instead.
 void findDrive() {
   g_pdrv = -1;
   static uint8_t a[512], b[512];
-  if (!g_sdmmc || !SD_MMC.readRAW(a, 0)) return;
+  if (!(g_sdmmc ? SD_MMC.readRAW(a, 0) : SD.readRAW(a, 0))) return;
   for (int p = 0; p < FF_VOLUMES; p++) {
     if (disk_read(p, b, 0, 1) == RES_OK && memcmp(a, b, 512) == 0) {
       g_pdrv = p;
@@ -118,8 +122,8 @@ bool singleSectors(uint32_t sector, uint8_t* buf, uint32_t count, bool write) {
 // Several sectors per call through FatFs's disk layer; if that fails, log it and
 // fall back to one sector at a time (after 3 failures, stop trying it at all).
 bool sectors(uint32_t sector, uint8_t* buf, uint32_t count, bool write) {
-  if (g_sdmmc && g_pdrv == -1) findDrive();
-  if (g_pdrv >= 0 && count > 1 && g_multiFails < 3) {
+  if (g_pdrv == -1) findDrive();
+  if (g_multiOn && g_pdrv >= 0 && count > 1 && g_multiFails < 3) {
     DRESULT r = write ? disk_write(g_pdrv, buf, sector, count) : disk_read(g_pdrv, buf, sector, count);
     if (r == RES_OK) return true;
     g_multiFails++;
@@ -134,6 +138,8 @@ bool sdWriteSectors(uint32_t sector, const uint8_t* buf, uint32_t count) {
   return sectors(sector, const_cast<uint8_t*>(buf), count, true);
 }
 const char* sdMode() { return g_sdMode; }
+void setMultiSector(bool on) { g_multiOn = on; }
+bool multiSector() { return g_multiOn; }
 
 const char* name() { return "M5Stack Tab5"; }
 

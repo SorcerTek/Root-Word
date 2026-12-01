@@ -3,6 +3,17 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.6.8
+
+- USB drive mode works with large cards. On a 128 GB card formatted with the Mac's default 32 KB clusters, the file table is about 15 MB; the Mac reads all of it before showing the drive and gives up after 20 seconds, which at USB 1.1 speed it never reached. Format big cards as FAT32 with **64 KB clusters** (half the table): `sudo newfs_msdos -F 32 -c 128 -v M5TAB5 /dev/rdiskNs1` on a Mac.
+- The USB drive screen also shows transfer counts and the slowest transfer, or a "Stuck" line if a card transfer hangs. **Fast** switches multi-sector transfers off and on (on is normal; off is the old, slow way).
+- Measured on a Tab5 with a 128 GB card: about 0.66 MB/s, up from 0.08-0.2 MB/s.
+
+## 0.6.7
+
+- **USB drive mode is faster**: the card is now read and written several sectors per command (SD multi-block transfers) in SPI mode too, instead of one 512-byte sector at a time, which made big copies crawl at 0.1-0.2 MB/s.
+- The USB drive screen shows whether the computer is connected, how much has been read and written, and the current speed. A **Reconnect** button unplugs and replugs the drive in software, for when the computer doesn't see it.
+
 ## 0.6.6
 
 - **Lamplight** is now easy to see: the word being read sits on a solid coloured box, drawn in a contrasting colour.

@@ -17,19 +17,56 @@ bool g_usbStarted = false;  // USB stack running
 bool g_begun = false;       // drive set up with the card's size
 volatile bool g_ejected = false;
 volatile bool g_used = false;
+volatile uint32_t g_readKB = 0, g_writeKB = 0;  // since the drive was shown
 const char* g_status = "";
+
+// The transfer in progress, so a hang can be seen on the screen (the USB task,
+// serial port included, waits while a card read or write is running).
+volatile uint32_t g_opSince = 0;  // millis() when it started, 0: none
+volatile uint32_t g_opLba = 0, g_opCount = 0;
+volatile bool g_opWrite = false;
+volatile uint32_t g_slowOps = 0, g_failedOps = 0, g_ops = 0, g_maxOpMs = 0;
+
+bool timed(bool write, uint32_t lba, uint8_t* buf, uint32_t count) {
+  g_opLba = lba;
+  g_opCount = count;
+  g_opWrite = write;
+  g_opSince = millis();
+  bool ok = write ? board::sdWriteSectors(lba, buf, count) : board::sdReadSectors(lba, buf, count);
+  uint32_t ms = millis() - g_opSince;
+  g_opSince = 0;
+  g_ops++;
+  if (ms > g_maxOpMs) g_maxOpMs = ms;
+  if (!ok) g_failedOps++;
+  if (ms > 500) {
+    g_slowOps++;
+    log("USB drive: %s of %u sectors at %u took %u ms%s", write ? "write" : "read", (unsigned)count, (unsigned)lba,
+        (unsigned)ms, ok ? "" : " and FAILED");
+  }
+  return ok;
+}
 
 int32_t onRead(uint32_t lba, uint32_t offset, void* buffer, uint32_t bufsize) {
   uint16_t ss = board::sdSectorSize();
-  if (!board::sdReadSectors(lba, (uint8_t*)buffer, bufsize / ss)) return -1;
+  if (offset || bufsize % ss) {
+    log("USB drive: odd read lba %u offset %u size %u", (unsigned)lba, (unsigned)offset, (unsigned)bufsize);
+    return -1;
+  }
+  if (!timed(false, lba, (uint8_t*)buffer, bufsize / ss)) return -1;
   g_used = true;
+  g_readKB += bufsize / 1024;
   return bufsize;
 }
 
 int32_t onWrite(uint32_t lba, uint32_t offset, uint8_t* buffer, uint32_t bufsize) {
   uint16_t ss = board::sdSectorSize();
-  if (!board::sdWriteSectors(lba, buffer, bufsize / ss)) return -1;
+  if (offset || bufsize % ss) {
+    log("USB drive: odd write lba %u offset %u size %u", (unsigned)lba, (unsigned)offset, (unsigned)bufsize);
+    return -1;
+  }
+  if (!timed(true, lba, buffer, bufsize / ss)) return -1;
   g_used = true;
+  g_writeKB += bufsize / 1024;
   return bufsize;
 }
 
@@ -60,6 +97,8 @@ bool begin() {
 bool start() {
   g_ejected = false;
   g_used = false;
+  g_readKB = g_writeKB = 0;
+  g_ops = g_slowOps = g_failedOps = g_maxOpMs = 0;
   if (!g_usbStarted && !begin()) {
     g_status = "USB could not start.";
     return false;
@@ -115,6 +154,30 @@ void log(const char* fmt, ...) {
 }
 
 bool ejected() { return g_ejected; }
+// "" when nothing is wrong; else a short line about a stuck or failed transfer.
+String trouble() {
+  char b[120];
+  uint32_t since = g_opSince;
+  if (since && millis() - since > 1000) {
+    snprintf(b, sizeof(b), "Stuck: %s %u sectors at %u for %u s", g_opWrite ? "writing" : "reading", (unsigned)g_opCount,
+             (unsigned)g_opLba, (unsigned)((millis() - since) / 1000));
+    return b;
+  }
+  snprintf(b, sizeof(b), "%u transfers, %u slow, %u failed, slowest %u ms", (unsigned)g_ops, (unsigned)g_slowOps,
+           (unsigned)g_failedOps, (unsigned)g_maxOpMs);
+  return b;
+}
+
+bool connected() { return g_usbStarted && tud_mounted(); }
+uint32_t readKB() { return g_readKB; }
+uint32_t writtenKB() { return g_writeKB; }
+
+void reconnect() {
+  if (!g_usbStarted) return;
+  tud_disconnect();
+  delay(300);
+  tud_connect();
+}
 bool used() { return g_used; }
 const char* status() { return g_status; }
 

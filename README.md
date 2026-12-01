@@ -29,7 +29,9 @@ Guides for using Root Word: [docs/](docs/README.md)
   are folders in `rootword/shema/` on the SD card; pick one in Settings > Voice
 - **Settings**: every feature can be turned on or off; features that are off
   use no memory
-- Copy files to the SD card over USB (Settings > Copy files over USB)
+- Copy files to the SD card over USB (Settings > Copy files over USB), about
+  0.6 MB/s. Cards over 32 GB: format FAT32 with 64 KB clusters, or the Mac
+  gives up before the drive appears (see CHANGELOG 0.6.8)
 
 ## Layout
 
