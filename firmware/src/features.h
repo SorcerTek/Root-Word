@@ -22,6 +22,8 @@ enum Id : uint8_t {
   VERSE_PER_LINE, // each verse on its own line, numbers in the margin
   RED_LETTERS,    // words of Jesus in red
   BOOT_ANIMATION, // play the animation at startup
+  DIM_IDLE,       // dim the screen after a few minutes without a touch
+  BOOKMARKS,      // press and hold a verse to keep it in a list
   COUNT
 };
 
