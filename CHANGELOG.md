@@ -3,6 +3,18 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.7.4
+
+- Bookmarks: holding a verse now answers at once, while your finger is still down: "Bookmark added: John 3:16" (or "Bookmark removed") shows over the bottom bar for 2 seconds. Before, the note was hidden behind the text. One hold changes it once.
+- Bookmarked verses have a small red ribbon in the left margin, on the line of the verse number.
+
+## 0.7.3
+
+- **Sleep timer** for Shema (Settings, under Shema): Off, 15, 30, 60 or 120 minutes, or the end of the chapter. When the time is up the reading fades out over a few seconds and stops. While it runs, the Listen/Pause button shows the minutes left.
+- **Brightness** in Settings (under More): − and + from 1 to 10, remembered. Level 1 is dim but never black.
+- **Bookmarks** (new switch, on by default): in the reader, press and hold a verse to bookmark it; press and hold it again to remove the bookmark. A short note confirms it. **Bookmarks** on the Books page lists them, newest first, with the verse text: tap one to open it there, or × to remove it. They are kept on the SD card in `rootword/bookmarks.txt`, one "Book chapter:verse" per line, which you can also edit by hand.
+- **Dim when idle** (new switch, on by default): after 3 minutes without a touch the screen dims; a touch wakes it (that touch is not taken as a tap). It stays bright while Shema reads.
+
 ## 0.7.2
 
 - Fixed: in the reader, a lighter patch showed to the left of the battery symbol.
