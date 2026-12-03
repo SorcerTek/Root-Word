@@ -21,6 +21,10 @@ const Info INFO[COUNT] = {
      -1},
     {RED_LETTERS, "f_red", "Red letters", "Show the words of Jesus in red.", true, -1},
     {BOOT_ANIMATION, "f_boot", "Startup animation", "Play the animation and show the logo when Root Word starts.", true, -1},
+    {BOOKMARKS, "f_bookmarks", "Bookmarks",
+     "Press and hold a verse to bookmark it (or to remove its bookmark). Bookmarks is on the Books page.", true, -1},
+    {DIM_IDLE, "f_dim", "Dim when idle",
+     "Dim the screen after 3 minutes without a touch (not while Shema reads). A touch wakes it.", true, -1},
 };
 
 bool g_on[COUNT];

@@ -35,7 +35,7 @@
 
 namespace {
 
-enum class Screen { Reader, Books, Chapters, Message, Usb, Settings, Word, About, Seek };
+enum class Screen { Reader, Books, Chapters, Message, Usb, Settings, Word, About, Seek, Bookmarks };
 
 enum ButtonId {
   BTN_BOOKS = 1,
@@ -52,6 +52,7 @@ enum ButtonId {
   BTN_USB_SAFE,
   BTN_SETTINGS,
   BTN_SEEK,
+  BTN_BOOKMARKS,
   BTN_LISTEN,
 };
 
@@ -213,6 +214,23 @@ const Theme& theme() { return g_night ? THEME_NIGHT : THEME_DAY; }
 int g_lampColor = 0;  // index into LAMP_COLORS (0: Auto)
 int g_battPct = -1;   // battery percentage shown in the top bar (-1: unknown)
 
+// ---- Screen brightness (Settings), dimming when idle, and Shema's sleep timer.
+constexpr int BRIGHT_LEVELS = 10;
+int g_bright = 6;               // 1..10
+uint32_t g_lastTouchMs = 0;
+bool g_dimmed = false;
+constexpr uint32_t DIM_AFTER_MS = 3 * 60 * 1000;
+const char* SLEEP_NAMES[] = {"Off", "15 minutes", "30 minutes", "60 minutes", "120 minutes", "End of the chapter"};
+const int SLEEP_MIN[] = {0, 15, 30, 60, 120, 0};
+constexpr int SLEEP_COUNT = 6;
+int g_sleep = 0;                // index into SLEEP_NAMES
+uint32_t g_sleepEndMs = 0;      // when the timer runs out (0: not running)
+uint32_t g_fadeStartMs = 0;     // fading out before it stops (0: not fading)
+
+// Level 1 is still readable in a dim room; the screen never goes black.
+int brightnessValue(int level) { return 20 + (255 - 20) * (level - 1) / (BRIGHT_LEVELS - 1); }
+void applyBrightness() { M5.Display.setBrightness(brightnessValue(g_bright)); }
+
 // Give the reader the Lamplight colours for the chosen colour and day/night.
 void applyLampColor() {
   const LampColor& lc = lampColor(g_lampColor, g_night);
@@ -232,6 +250,10 @@ void loadSettings() {
   shema::setVoice(g_prefs.getString("voice", ""));
   shema::setLevel(g_prefs.getUChar("vol", 8));
   g_lampColor = g_prefs.getUChar("lampcol", 0);
+  g_bright = g_prefs.getUChar("bright", 6);
+  if (g_bright < 1 || g_bright > BRIGHT_LEVELS) g_bright = 6;
+  g_sleep = g_prefs.getUChar("sleep", 0);
+  if (g_sleep < 0 || g_sleep >= SLEEP_COUNT) g_sleep = 0;
   g_prefs.end();
   if (g_lampColor < 0 || g_lampColor >= LAMP_COLOR_COUNT) g_lampColor = 0;
   applyLampColor();
@@ -504,7 +526,7 @@ void openAbout() {
 constexpr int VOL_BTN = 84;  // size of the Volume row's − and + buttons
 
 struct SettingsRow {
-  enum Kind : uint8_t { SWITCH, VOICE, VOLUME, LAMPCOLOR, USB, ABOUT } kind;
+  enum Kind : uint8_t { SWITCH, VOICE, VOLUME, SLEEP, LAMPCOLOR, BRIGHT, USB, ABOUT } kind;
   int8_t feature;
   int y, h;
 };
@@ -542,7 +564,7 @@ constexpr int ROW_M = 20;        // outside margin
 constexpr int SWITCH_W = 104, SWITCH_H = 56;
 
 int rowIndent(const SettingsRow& r) {
-  if (r.kind == SettingsRow::VOICE || r.kind == SettingsRow::VOLUME) return 44;
+  if (r.kind == SettingsRow::VOICE || r.kind == SettingsRow::VOLUME || r.kind == SettingsRow::SLEEP) return 44;
   if (r.kind == SettingsRow::LAMPCOLOR) return 88;  // under Lamplight
   return r.kind == SettingsRow::SWITCH && features::info((features::Id)r.feature).parent >= 0 ? 44 : 0;
 }
@@ -565,6 +587,8 @@ void layoutSettings() {
       y += 136 + 14;
       g_rows.push_back({SettingsRow::VOLUME, -1, y, 136});
       y += 136 + 14;
+      g_rows.push_back({SettingsRow::SLEEP, -1, y, 120});
+      y += 120 + 14;
     }
     if (i == features::LAMPLIGHT && features::on(features::LAMPLIGHT)) {  // its colour sits under it
       g_rows.push_back({SettingsRow::LAMPCOLOR, -1, y, 120});
@@ -572,6 +596,8 @@ void layoutSettings() {
     }
   }
   y += 50;  // "More" heading
+  g_rows.push_back({SettingsRow::BRIGHT, -1, y, 136});
+  y += 136 + 14;
   g_rows.push_back({SettingsRow::USB, -1, y, 120});
   y += 134;
   g_rows.push_back({SettingsRow::ABOUT, -1, y, 120});
@@ -690,14 +716,23 @@ void drawSettings(const Theme& t, int scroll) {
       g_canvas.fillRoundRect(sx, sy, sw, sh, 8, lc.fill);
       g_canvas.setTextColor(lc.text);
       g_canvas.drawString("Light", sx + 18, sy + 8);
-    } else if (r.kind == SettingsRow::VOLUME) {
-      char title[32];
-      snprintf(title, sizeof(title), "Volume: %d of %d", shema::level(), shema::MAX_LEVEL);
+    } else if (r.kind == SettingsRow::SLEEP) {
+      String title = String("Sleep timer: ") + SLEEP_NAMES[g_sleep];
+      g_canvas.drawString(title.c_str(), x + 20, ry + 18);
+      g_canvas.setFont(small);
+      g_canvas.setTextColor(t.heading);
+      g_canvas.drawString("Shema stops reading after this time. Tap to change.", x + 20, ry + 62);
+    } else if (r.kind == SettingsRow::VOLUME || r.kind == SettingsRow::BRIGHT) {
+      char title[40];
+      bool vol = r.kind == SettingsRow::VOLUME;
+      if (vol) snprintf(title, sizeof(title), "Volume: %d of %d", shema::level(), shema::MAX_LEVEL);
+      else snprintf(title, sizeof(title), "Brightness: %d of %d", g_bright, BRIGHT_LEVELS);
       g_canvas.drawString(title, x + 20, ry + 18);
       g_canvas.setFont(small);
       g_canvas.setTextColor(t.heading);
-      g_canvas.drawString(shema::headphones() ? "Headphones plugged in: the speaker is off."
-                                              : "Tap \xE2\x88\x92 or + (also while it reads).",
+      g_canvas.drawString(!vol ? "Tap \xE2\x88\x92 or + for the screen."
+                          : shema::headphones() ? "Headphones plugged in: the speaker is off."
+                                                : "Tap \xE2\x88\x92 or + (also while it reads).",
                           x + 20, ry + 62);
       // − and + buttons at the right end of the row.
       for (int k = 0; k < 2; k++) {
@@ -813,6 +848,34 @@ void volumeTap(int x, const SettingsRow& r) {
   g_dirty = true;
 }
 
+void brightTap(int x) {
+  int right = W - ROW_M;
+  int minusX = right - 2 * (VOL_BTN + 16), plusX = right - (VOL_BTN + 16);
+  int step = x >= plusX - 8 ? +1 : x >= minusX - 8 ? -1 : 0;
+  int l = g_bright + step;
+  if (!step || l < 1 || l > BRIGHT_LEVELS) return;
+  g_bright = l;
+  applyBrightness();
+  g_prefs.begin("rootword", false);
+  g_prefs.putUChar("bright", (uint8_t)l);
+  g_prefs.end();
+  g_dirty = true;
+}
+
+void startSleepTimer() {
+  g_fadeStartMs = 0;
+  g_sleepEndMs = SLEEP_MIN[g_sleep] ? millis() + SLEEP_MIN[g_sleep] * 60000UL : 0;
+}
+
+void nextSleep() {
+  g_sleep = (g_sleep + 1) % SLEEP_COUNT;
+  if (shema::active()) startSleepTimer();  // counts from now
+  g_prefs.begin("rootword", false);
+  g_prefs.putUChar("sleep", (uint8_t)g_sleep);
+  g_prefs.end();
+  g_dirty = true;
+}
+
 void settingsTap(int x, int y) {
   int docY = y - BAR_H + (int)g_scroll.pos;
   for (auto& r : g_rows) {
@@ -820,6 +883,8 @@ void settingsTap(int x, int y) {
     if (r.kind == SettingsRow::SWITCH) toggleFeature((features::Id)r.feature);
     else if (r.kind == SettingsRow::VOICE) nextVoice();
     else if (r.kind == SettingsRow::VOLUME) volumeTap(x, r);
+    else if (r.kind == SettingsRow::BRIGHT) brightTap(x);
+    else if (r.kind == SettingsRow::SLEEP) nextSleep();
     else if (r.kind == SettingsRow::LAMPCOLOR) nextLampColor();
     else if (r.kind == SettingsRow::USB) openUsb();
     else openAbout();
@@ -840,7 +905,17 @@ void layoutButtons() {
                          (int16_t)(BAR_H - 2 * m), BTN_TITLE, ""});
     // Footer: ‹ Prev | A- | A+ | Night | (Listen) | Next ›
     bool listen = features::on(features::SHEMA);
+    static char listenBuf[24];
     const char* listenLabel = shema::active() && !shema::paused() ? "Pause" : "Listen";
+    if (shema::active() && g_sleepEndMs) {  // sleep timer: minutes left
+      uint32_t now = millis();
+      int left = g_sleepEndMs > now ? (int)((g_sleepEndMs - now + 59999) / 60000) : 0;
+      snprintf(listenBuf, sizeof(listenBuf), "%s %dm", listenLabel, left);
+      listenLabel = listenBuf;
+    } else if (shema::active() && g_sleep == SLEEP_COUNT - 1) {
+      snprintf(listenBuf, sizeof(listenBuf), "%s \xC2\xB7", listenLabel);  // ends with the chapter
+      listenLabel = listenBuf;
+    }
     const int ids[] = {BTN_PREV, BTN_SMALLER, BTN_LARGER, BTN_NIGHT, BTN_LISTEN, BTN_NEXT};
     const char* labels[] = {"‹ Prev", "A−", "A+", g_night ? "Day" : "Night", listenLabel, "Next ›"};
     const int weights[] = {3, 2, 2, 3, 3, 3};
@@ -854,16 +929,26 @@ void layoutButtons() {
       x += w + m;
     }
   } else if (g_screen == Screen::Books || g_screen == Screen::Chapters) {
-    g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK,
+    bool seekOn = g_screen == Screen::Books && features::on(features::SEEK);
+    bool marksOn = g_screen == Screen::Books && features::on(features::BOOKMARKS);
+    int16_t bh = (int16_t)(BAR_H - 2 * m);
+    g_buttons.push_back({(int16_t)m, (int16_t)m, (int16_t)(seekOn && marksOn ? 140 : 170), bh, BTN_BACK,
                          g_screen == Screen::Chapters ? "‹ Books" : "‹ Back"});
     if (g_screen == Screen::Books) {
-      g_buttons.push_back(
-          {(int16_t)(W - m - 190), (int16_t)m, 190, (int16_t)(BAR_H - 2 * m), BTN_SETTINGS, "Settings"});
-      if (features::on(features::SEEK))
-        g_buttons.push_back({(int16_t)(W / 2 - 110), (int16_t)m, 220, (int16_t)(BAR_H - 2 * m), BTN_SEEK, "Seek"});
+      int sw = seekOn && marksOn ? 170 : 190;
+      g_buttons.push_back({(int16_t)(W - m - sw), (int16_t)m, (int16_t)sw, bh, BTN_SETTINGS, "Settings"});
+      if (seekOn && marksOn) {
+        g_buttons.push_back({(int16_t)(2 * m + 140), (int16_t)m, 140, bh, BTN_SEEK, "Seek"});
+        g_buttons.push_back({(int16_t)(3 * m + 280), (int16_t)m, (int16_t)(W - 5 * m - 280 - sw), bh, BTN_BOOKMARKS,
+                             "Bookmarks"});
+      } else if (seekOn) {
+        g_buttons.push_back({(int16_t)(W / 2 - 110), (int16_t)m, 220, bh, BTN_SEEK, "Seek"});
+      } else if (marksOn) {
+        g_buttons.push_back({(int16_t)(W / 2 - 120), (int16_t)m, 240, bh, BTN_BOOKMARKS, "Bookmarks"});
+      }
     }
   } else if (g_screen == Screen::Settings || g_screen == Screen::Word || g_screen == Screen::About ||
-             g_screen == Screen::Seek) {
+             g_screen == Screen::Seek || g_screen == Screen::Bookmarks) {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK, "\xE2\x80\xB9 Back"});
   } else if (g_screen == Screen::Usb) {
     int bw = (W - 4 * 30) / 3;
@@ -986,6 +1071,9 @@ void present(int y0, int y1) {
 
 void drawUsbStatus(const Theme& t);
 void drawSeek(const Theme& t);
+void drawBookmarks(const Theme& t);
+void drawToast(const Theme& t);
+void refreshMarks();
 void drawBattery(const Theme& t, int x, int y, uint32_t bg);
 
 void render() {
@@ -995,6 +1083,8 @@ void render() {
     drawMessage(t);
   } else if (g_screen == Screen::Seek) {
     drawSeek(t);
+  } else if (g_screen == Screen::Bookmarks) {
+    drawBookmarks(t);
   } else if (g_screen == Screen::Usb) {
     drawMessage(t);
     drawUsbStatus(t);
@@ -1016,6 +1106,7 @@ void render() {
     g_canvas.fillScreen(t.bg);
     g_ring = 0;
     g_text.fillScreen(t.bg);
+    refreshMarks();
     g_reader.render(g_text, t, 0, H - 2 * BAR_H, (int)g_scroll.pos);
     if (g_cardShown) g_card.render(g_text, t, g_night, -(int)g_scroll.pos, 0, H - 2 * BAR_H);
     drawBar(0, t);
@@ -1036,12 +1127,14 @@ void render() {
     drawPerf(t);
     drawProgress(t);
     drawBattery(t, W - 20, BAR_H / 2, t.bar);
+    drawToast(t);
   } else {
     g_canvas.fillScreen(t.bg);
     int selected = g_screen == Screen::Books ? g_book : (g_pickBook == g_book ? g_chapter : -1);
     g_grid.render(g_canvas, t, BAR_H, H - BAR_H, (int)g_scroll.pos, selected);
     drawBar(0, t);
-    String title = g_screen == Screen::Books ? String(features::on(features::SEEK) ? "" : "Choose a book")
+    String title = g_screen == Screen::Books
+                       ? String(features::on(features::SEEK) || features::on(features::BOOKMARKS) ? "" : "Choose a book")
                                              : g_pack.book(g_pickBook).name;
     g_canvas.setFont(rwfont::bold(36));
     g_canvas.setTextColor(t.barText);
@@ -1417,6 +1510,194 @@ void drawSeek(const Theme& t) {
   drawBattery(t, W - 20, BAR_H / 2, t.bar);
 }
 
+// ---------------------------------------------------------------- Bookmarks
+
+// Kept on the SD card as rootword/bookmarks.txt, one "Book chapter:verse" per
+// line ("John 3:16"), newest first; the file can be edited by hand.
+struct Bookmark {
+  int book, chapter, verse;
+};
+std::vector<Bookmark> g_marks;
+bool g_marksLoaded = false;
+std::vector<std::string> g_markText;  // verse text, for the list
+String g_toast;                        // a short note over the reader ("Bookmarked John 3:16")
+uint32_t g_toastUntil = 0;
+
+String markRef(const Bookmark& b) {
+  return g_pack.book(b.book).name + " " + String(b.chapter) + ":" + String(b.verse);
+}
+
+void loadBookmarks() {
+  if (g_marksLoaded) return;
+  g_marksLoaded = true;
+  g_marks.clear();
+  File f = g_pack.storage()->open(g_pack.root() + "/bookmarks.txt", FILE_READ);
+  if (!f) return;
+  while (f.available()) {
+    String line = f.readStringUntil('\n');
+    line.trim();
+    int sp = line.lastIndexOf(' '), colon = line.lastIndexOf(':');
+    if (sp <= 0 || colon < sp) continue;
+    String name = line.substring(0, sp);
+    int c = line.substring(sp + 1, colon).toInt(), v = line.substring(colon + 1).toInt();
+    for (int b = 0; b < g_pack.bookCount(); b++) {
+      const Book& bk = g_pack.book(b);
+      if (bk.name.equalsIgnoreCase(name) || bk.shortName.equalsIgnoreCase(name) || bk.osis.equalsIgnoreCase(name)) {
+        if (c >= 1 && c <= bk.chapters && v >= 1) g_marks.push_back({b, c, v});
+        break;
+      }
+    }
+  }
+  f.close();
+}
+
+void saveBookmarks() {
+  File f = g_pack.storage()->open(g_pack.root() + "/bookmarks.txt", FILE_WRITE);
+  if (!f) return;
+  for (auto& b : g_marks) f.print(markRef(b) + "\n");
+  f.close();
+}
+
+// Tell the reader which verses of the open chapter are bookmarked.
+void refreshMarks() {
+  std::vector<uint8_t> m;
+  if (features::on(features::BOOKMARKS)) {
+    loadBookmarks();
+    int n = g_pack.versesInChapter(g_pack.chapterIndex(g_book, g_chapter));
+    m.assign(n, 0);
+    for (auto& b : g_marks)
+      if (b.book == g_book && b.chapter == g_chapter && b.verse >= 1 && b.verse <= n) m[b.verse - 1] = 1;
+  }
+  g_reader.setMarked(m);
+}
+
+void showToast(const String& s) {
+  g_toast = s;
+  g_toastUntil = millis() + 2000;
+  g_dirty = true;
+}
+
+// verse: index within the chapter shown in the reader
+void toggleBookmark(int verse) {
+  loadBookmarks();
+  int vn = g_reader.verse(verse).number;
+  for (size_t i = 0; i < g_marks.size(); i++) {
+    if (g_marks[i].book == g_book && g_marks[i].chapter == g_chapter && g_marks[i].verse == vn) {
+      String ref = markRef(g_marks[i]);
+      g_marks.erase(g_marks.begin() + i);
+      saveBookmarks();
+      showToast("Bookmark removed: " + ref);
+      return;
+    }
+  }
+  g_marks.insert(g_marks.begin(), {g_book, g_chapter, vn});
+  saveBookmarks();
+  showToast("Bookmark added: " + markRef(g_marks.front()));
+}
+
+// Shown over the reader's bottom bar (the text area is drawn from its own buffer).
+void drawToast(const Theme& t) {
+  if (!g_toastUntil) return;
+  g_canvas.setFont(rwfont::bold(30));
+  int w = W - 28, h = BAR_H - 28;
+  int x = 14, y = H - BAR_H + 14;
+  g_canvas.fillRoundRect(x, y, w, h, 20, t.verseNum);
+  g_canvas.setTextColor(t.bg);
+  g_canvas.setTextDatum(textdatum_t::middle_center);
+  g_canvas.drawString(g_toast.c_str(), W / 2, y + h / 2);
+  g_canvas.setTextDatum(textdatum_t::top_left);
+}
+
+constexpr int MARK_ROW_H = 46 + 2 * 38 + 22;
+constexpr int MARK_X_W = 90;  // the remove (×) area at the right of each row
+
+void layoutBookmarks() {
+  g_markText.clear();
+  for (auto& b : g_marks) {
+    std::string t;
+    uint32_t gv = g_pack.chapterFirstVerse(g_pack.chapterIndex(b.book, b.chapter)) + b.verse - 1;
+    g_pack.readLine("kjv", gv, t);
+    g_markText.push_back(t);
+  }
+  g_scroll.stop();
+  g_scroll.pos = 0;
+  g_scroll.setMax(8 + (int)g_marks.size() * MARK_ROW_H - (H - BAR_H));
+}
+
+void openBookmarks() {
+  leaveReader();
+  loadBookmarks();
+  layoutBookmarks();
+  g_screen = Screen::Bookmarks;
+  g_dirty = true;
+}
+
+void bookmarksTap(int x, int y) {
+  int docY = y - BAR_H + (int)g_scroll.pos - 8;
+  if (docY < 0) return;
+  size_t i = docY / MARK_ROW_H;
+  if (i >= g_marks.size()) return;
+  if (x >= W - MARK_X_W) {  // remove it
+    g_marks.erase(g_marks.begin() + i);
+    saveBookmarks();
+    float keep = g_scroll.pos;
+    layoutBookmarks();
+    g_scroll.pos = std::min<float>(keep, (float)g_scroll.max());
+    g_dirty = true;
+    return;
+  }
+  Bookmark b = g_marks[i];
+  openChapter(b.book, b.chapter, 0);
+  if (g_screen != Screen::Reader) return;
+  g_scroll.pos = g_reader.verseY(b.verse - 1);
+  g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+  g_dirty = true;
+}
+
+void drawBookmarks(const Theme& t) {
+  g_canvas.fillScreen(t.bg);
+  int top = BAR_H, scroll = (int)g_scroll.pos;
+  if (g_marks.empty()) {
+    g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+    g_canvas.setTextColor(t.heading);
+    int y = top + 40;
+    for (auto& l : seekLines("No bookmarks yet. In the reader, press and hold a verse to bookmark it; do the same "
+                             "again to remove it. The list is kept in rootword/bookmarks.txt on the SD card.",
+                             W - 80, 8)) {
+      g_canvas.drawString(l.c_str(), 40, y);
+      y += 40;
+    }
+  }
+  for (size_t i = 0; i < g_marks.size(); i++) {
+    int y = top + 8 + (int)i * MARK_ROW_H - scroll;
+    if (y > H || y + MARK_ROW_H < top) continue;
+    g_canvas.setFont(rwfont::bold(30));
+    g_canvas.setTextColor(t.verseNum);
+    g_canvas.drawString(markRef(g_marks[i]).c_str(), 32, y);
+    g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+    g_canvas.setTextColor(t.text);
+    int ly = y + 46;
+    for (auto& l : seekLines(g_markText[i], W - 64 - MARK_X_W, 2)) {
+      g_canvas.drawString(l.c_str(), 32, ly);
+      ly += 38;
+    }
+    g_canvas.setFont(rwfont::bold(40));
+    g_canvas.setTextColor(t.heading);
+    g_canvas.setTextDatum(textdatum_t::middle_center);
+    g_canvas.drawString("\xC3\x97", W - MARK_X_W / 2 - 10, y + MARK_ROW_H / 2 - 10);  // ×
+    g_canvas.setTextDatum(textdatum_t::top_left);
+    g_canvas.drawFastHLine(32, y + MARK_ROW_H - 12, W - 64, t.line);
+  }
+  drawBar(0, t);
+  g_canvas.setFont(rwfont::bold(36));
+  g_canvas.setTextColor(t.barText);
+  g_canvas.setTextDatum(textdatum_t::middle_center);
+  g_canvas.drawString("Bookmarks", (W + 184) / 2, BAR_H / 2);
+  g_canvas.setTextDatum(textdatum_t::top_left);
+  for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+  drawBattery(t, W - 20, BAR_H / 2, t.bar);
+}
+
 // ---------------------------------------------------------------- USB drive mode
 
 const char* USB_WAITING =
@@ -1544,6 +1825,7 @@ void listen() {
     showDoc(Screen::Word, "Shema");
     return;
   }
+  startSleepTimer();
   usbdisk::log("Root Word: Shema reading %s %d from verse %d, free PSRAM %u KB",
                g_pack.book(g_book).name.c_str(), g_chapter, verse + 1,
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
@@ -1551,13 +1833,66 @@ void listen() {
 }
 
 // Called every loop: go on to the next chapter, and move the Lamplight.
+// Sleep timer: fade the reading out over 4 seconds, then stop it. Also keeps the
+// Listen button's minutes current.
+void updateSleep() {
+  static int shownLeft = -1;
+  if (!g_sleepEndMs || !shema::active()) {
+    if (!shema::active()) g_sleepEndMs = 0;
+    return;
+  }
+  uint32_t now = millis();
+  int left = g_sleepEndMs > now ? (int)((g_sleepEndMs - now + 59999) / 60000) : 0;
+  if (left != shownLeft) {
+    shownLeft = left;
+    if (g_screen == Screen::Reader) g_dirty = true;
+  }
+  if (shema::paused() || now < g_sleepEndMs) return;
+  if (!g_fadeStartMs) g_fadeStartMs = now;
+  uint32_t f = now - g_fadeStartMs;
+  if (f < 4000) {
+    M5.Speaker.setVolume((uint8_t)(255 * shema::level() / 10 * (4000 - f) / 4000));
+    return;
+  }
+  shema::stop();
+  shema::setLevel(shema::level());  // the volume as it was, for next time
+  g_sleepEndMs = 0;
+  g_fadeStartMs = 0;
+  g_reader.setHighlight(-1, -1);
+  g_dirty = true;
+}
+
+// Dim the screen after a while without a touch; a touch wakes it (and is not
+// taken as a tap).
+bool updateDim() {
+  uint32_t now = millis();
+  bool touching = M5.Touch.getCount() > 0;
+  if (touching || !g_lastTouchMs || (shema::active() && !shema::paused())) g_lastTouchMs = now;
+  if (g_dimmed) {
+    if (!touching) return false;
+    g_dimmed = false;
+    applyBrightness();
+    while (M5.Touch.getDetail().isPressed()) {  // let go of the waking touch
+      M5.update();
+      delay(10);
+    }
+    return true;
+  }
+  if (features::on(features::DIM_IDLE) && now - g_lastTouchMs > DIM_AFTER_MS) {
+    g_dimmed = true;
+    M5.Display.setBrightness(std::max(6, brightnessValue(g_bright) / 6));
+  }
+  return false;
+}
+
 void updateShema() {
   bool hp = shema::headphones();
   shema::poll();  // headphone jack
   if (hp != shema::headphones() && g_screen == Screen::Settings) g_dirty = true;
   if (shema::finishedChapter()) {
     bool last = g_book == g_pack.bookCount() - 1 && g_chapter == g_pack.book(g_book).chapters;
-    if (!last && g_screen == Screen::Reader) {
+    bool sleepHere = g_sleep == SLEEP_COUNT - 1;  // sleep timer: "End of the chapter"
+    if (!last && !sleepHere && g_screen == Screen::Reader) {
       g_shemaNext = true;
       stepChapter(+1);
       g_shemaNext = false;
@@ -1604,6 +1939,7 @@ void onButton(int id) {
     case BTN_USB: openUsb(); break;
     case BTN_SETTINGS: openSettings(); break;
     case BTN_SEEK: openSeek(); break;
+    case BTN_BOOKMARKS: openBookmarks(); break;
     case BTN_LISTEN: listen(); break;
     case BTN_USB_DONE: closeUsb(); break;
     case BTN_USB_SAFE:  // switch multi-sector transfers, then let the computer start over
@@ -1624,7 +1960,7 @@ void onButton(int id) {
         openSettings();
       } else if (g_screen == Screen::Word) {
         backToReader();
-      } else if (g_screen == Screen::Seek) {
+      } else if (g_screen == Screen::Seek || g_screen == Screen::Bookmarks) {
         openBooks();
       } else {
         backToReader();
@@ -1666,6 +2002,10 @@ void handleInput() {
     seekTap(tap.x, tap.y);
     return;
   }
+  if (g_screen == Screen::Bookmarks) {
+    bookmarksTap(tap.x, tap.y);
+    return;
+  }
   if (tap.y < top || tap.y >= bottom) return;
   if (g_screen == Screen::Reader) {
     // Daily Bread: the card above the chapter.
@@ -1677,8 +2017,14 @@ void handleInput() {
         case dailybread::Card::NONE: break;
       }
     }
-    // Wellspring: tap a word to see the Greek or Hebrew behind it.
     int verse, word;
+    // Bookmarks: press and hold a verse to keep it (or let it go).
+    if (tap.held && features::on(features::BOOKMARKS) &&
+        g_reader.wordAt(tap.x, tap.y - BAR_H + (int)g_scroll.pos, verse, word)) {
+      toggleBookmark(verse);
+      return;
+    }
+    // Wellspring: tap a word to see the Greek or Hebrew behind it.
     if (features::on(features::WELLSPRING) &&
         g_reader.wordAt(tap.x, tap.y - BAR_H + (int)g_scroll.pos, verse, word))
       openWord(verse, word);
@@ -1733,6 +2079,7 @@ void setup() {
   g_canvas.pushSprite(0, 0);
 
   loadSettings();
+  applyBrightness();
 
   fs::FS* sd = board::mountSD();
   usbdisk::begin();  // USB-C: serial log + (empty) drive
@@ -1800,7 +2147,7 @@ void setup() {
 
 void loop() {
   M5.update();
-  handleInput();
+  if (!updateDim()) handleInput();
   if (g_dirty) {
     render();
     g_lastFrameMs = millis();
@@ -1814,9 +2161,14 @@ void loop() {
   }
   perfReport();
   updateShema();
+  updateSleep();
   updateBattery();
   updateUsb();
   if (g_saveAt && millis() > g_saveAt) saveNow();
   if (!g_cardShown && g_card.hasIcon()) g_card.freeIcon();  // the card was put away
+  if (g_toastUntil && millis() > g_toastUntil) {  // the bookmark note has been shown long enough
+    g_toastUntil = 0;
+    g_dirty = true;
+  }
   delay(g_scroll.moving() ? 1 : 10);
 }

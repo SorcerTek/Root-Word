@@ -70,6 +70,7 @@ inline void drawButton(M5Canvas& c, const Button& b, const Theme& t, const lgfx:
 
 struct Tap {
   bool happened = false;
+  bool held = false;  // pressed for HOLD_MS or longer without moving
   int x = 0, y = 0;
 };
 
@@ -95,6 +96,8 @@ class Scroller {
     bool pressed = t.isPressed();
     if (pressed && !down_) {
       down_ = true;
+      downMs_ = now;
+      holdFired_ = false;
       dragging_ = false;
       startX_ = t.x;
       startY_ = t.y;
@@ -115,10 +118,20 @@ class Scroller {
       }
       lastY_ = t.y;
       lastMs_ = now;
+      // A press held still for HOLD_MS counts as a "held" tap right away, while the
+      // finger is still down, so whatever it does can show at once.
+      if (!dragging_ && !holdFired_ && now - downMs_ >= HOLD_MS) {
+        holdFired_ = true;
+        tap.happened = true;
+        tap.held = true;
+        tap.x = startX_;
+        tap.y = startY_;
+      }
     } else if (!pressed && down_) {
       down_ = false;
-      if (!dragging_) {
+      if (!dragging_ && !holdFired_) {
         tap.happened = true;
+        tap.held = false;
         tap.x = startX_;
         tap.y = startY_;
         vel_ = 0;
@@ -149,6 +162,8 @@ class Scroller {
   int max_ = 0;
   bool down_ = false, dragging_ = false, inArea_ = false;
   int startX_ = 0, startY_ = 0, lastY_ = 0;
-  uint32_t lastMs_ = 0;
+  uint32_t lastMs_ = 0, downMs_ = 0;
+  bool holdFired_ = false;
   float vel_ = 0;
+  static constexpr uint32_t HOLD_MS = 600;
 };

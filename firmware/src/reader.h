@@ -52,6 +52,8 @@ class Reader {
     hiVerse_ = verse;
     hiWord_ = word;
   }
+  // Bookmarked verses (by index in the chapter) get a small ribbon by their number.
+  void setMarked(const std::vector<uint8_t>& m) { marked_ = m; }
   // Colours of the highlight box and of the word drawn on it.
   void setHighlightColors(uint32_t fill, uint32_t text) {
     hiFill_ = fill;
@@ -89,6 +91,7 @@ class Reader {
   bool redLetters_ = true;
   int hiVerse_ = -1, hiWord_ = -1;
   uint32_t hiFill_ = 0xFF8C1Au, hiText_ = 0x111111u;
+  std::vector<uint8_t> marked_;
   int space_ = 8;
   int sizeIndex_ = 2;
   int lineH_ = 50;

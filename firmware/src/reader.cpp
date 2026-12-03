@@ -250,6 +250,12 @@ void Reader::render(M5Canvas& c, const Theme& t, int top, int height, int scroll
       c.setFont(f);
       current = f;
     }
+    if ((r.style & S_VNUM) && r.verse < marked_.size() && marked_[r.verse]) {
+      // bookmark ribbon
+      int rx = 6, ry = sy + lineH_ / 10, rh = lineH_ * 2 / 3;  // in the left margin, on the number's line
+      c.fillRect(rx, ry, 10, rh, t.red);
+      c.fillTriangle(rx, ry + rh, rx + 10, ry + rh, rx + 5, ry + rh - 6, t.bg);
+    }
     bool lit = r.verse == hiVerse_ && r.word == hiWord_ && r.word != NO_WORD;
     if (lit) c.fillRoundRect(r.x - space_ / 3, sy - lineH_ / 8, r.w + 2 * (space_ / 3), lineH_ * 9 / 10, 8, hiFill_);
     uint32_t col = t.text;
