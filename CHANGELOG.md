@@ -3,6 +3,16 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.7.8
+
+- Fixed: the backspace key on the Seek keyboard (right of M) showed an empty box, because the fonts have no backspace symbol. It is now drawn: a left-pointing key shape with a cross.
+
+## 0.7.7
+
+- **Go to a verse** (new switch under Seek, on by default): type a reference in Seek and tap Seek to open it straight away: "John 3:16", "1 Cor 13", "Ps 23:1-3", "Jude 3", "Song of Songs 2:1". Book names can be written in full, shortened ("Gen", "Rev", "1 Thess") or in common short forms ("Mt", "Jn", "Psalm"); "First" or "II" work for numbered books. A chapter or verse that is not there gets a note ("John has 21 chapters."). Anything that is not a reference is sought as words, as before.
+- The Seek keyboard has a row of digits and a ":" key while Go to a verse is on.
+- Fixed: the **Bookmarks** and **Dim when idle** switches in Settings were swapped (each one turned the other feature on and off) since 0.7.3. If you had switched one of them off, check both again. The firmware now refuses to build if the switches are out of order.
+
 ## 0.7.6
 
 - **USB drive mode is removed** (Settings > Copy files over USB). Copy files to the SD card with a card reader. The USB-C port is back to the chip's own USB serial port, which carries Root Word's log. The firmware file is about 75 KB smaller.

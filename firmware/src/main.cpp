@@ -27,6 +27,7 @@
 #include "shema.h"
 #include "ui.h"
 #include "rwlog.h"
+#include "verseref.h"
 #include "wellspring.h"
 
 #ifndef ROOTWORD_VERSION
@@ -1252,19 +1253,27 @@ constexpr int SEEK_BOX_H = 88;
 constexpr int KEY_H = 96, KEY_GAP = 7;
 const char* KEY_ROWS[] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
 
-int seekKeyboardTop() { return H - (4 * (KEY_H + KEY_GAP) + KEY_GAP); }
+// Go to a verse adds a row of digits and a ':' key.
+int seekKeyRows() { return features::on(features::SEEK_GOTO) ? 5 : 4; }
+int seekKeyboardTop() { return H - (seekKeyRows() * (KEY_H + KEY_GAP) + KEY_GAP); }
 int seekResultsTop() { return BAR_H + 16 + SEEK_BOX_H + 12; }
 
 struct Key {
   int x, y, w, h;
-  int ch;  // a letter, ' ', 8 (backspace), '\n' (seek), 1 (clear)
+  int ch;  // a letter or digit, ' ', ':', 8 (backspace), '\n' (seek), 1 (clear)
   const char* label;
 };
 
 void seekKeys(std::vector<Key>& keys) {
   keys.clear();
+  bool digits = features::on(features::SEEK_GOTO);
   int top = seekKeyboardTop() + KEY_GAP;
   int kw = (W - 11 * KEY_GAP) / 10;
+  if (digits) {
+    int x = KEY_GAP;
+    for (const char* d = "1234567890"; *d; d++, x += kw + KEY_GAP) keys.push_back({x, top, kw, KEY_H, *d, nullptr});
+    top += KEY_H + KEY_GAP;
+  }
   for (int r = 0; r < 3; r++) {
     const char* row = KEY_ROWS[r];
     int n = strlen(row);
@@ -1272,14 +1281,20 @@ void seekKeys(std::vector<Key>& keys) {
     if (r == 2) x = KEY_GAP + kw / 2;
     int y = top + r * (KEY_H + KEY_GAP);
     for (int i = 0; i < n; i++, x += kw + KEY_GAP) keys.push_back({x, y, kw, KEY_H, row[i], nullptr});
-    if (r == 2) keys.push_back({x, y, W - KEY_GAP - x, KEY_H, 8, "\xE2\x8C\xAB"});  // ⌫
+    if (r == 2) keys.push_back({x, y, W - KEY_GAP - x, KEY_H, 8, nullptr});  // backspace, drawn
   }
+  // Bottom row: Clear, [:], space, Seek.
   int y = top + 3 * (KEY_H + KEY_GAP);
   int cw = kw * 2;
+  int seekW = cw + kw / 2;
   keys.push_back({KEY_GAP, y, cw, KEY_H, 1, "Clear"});
-  keys.push_back({W - KEY_GAP - cw - kw / 2, y, cw + kw / 2, KEY_H, '\n', "Seek"});
-  keys.push_back({KEY_GAP * 2 + cw, y, W - 4 * KEY_GAP - 2 * cw - cw - kw / 2 + cw, KEY_H, ' ', "space"});
-  keys.back().w = (W - KEY_GAP - cw - kw / 2) - KEY_GAP - (KEY_GAP * 2 + cw);
+  int x = KEY_GAP * 2 + cw;
+  if (digits) {
+    keys.push_back({x, y, kw, KEY_H, ':', nullptr});
+    x += kw + KEY_GAP;
+  }
+  keys.push_back({W - KEY_GAP - seekW, y, seekW, KEY_H, '\n', "Seek"});
+  keys.push_back({x, y, (W - KEY_GAP - seekW) - KEY_GAP - x, KEY_H, ' ', "space"});
 }
 
 void layoutSeekResults() {
@@ -1299,14 +1314,54 @@ void openSeek() {
   leaveReader();
   g_screen = Screen::Seek;
   if (g_seekResults.empty() && g_seekNote.isEmpty())
-    g_seekNote = "Describe what you remember, in your own words: \"the man swallowed by a fish\", "
-                 "\"Jesus said he is God\", \"love is patient\". Then tap Seek.";
+    g_seekNote = features::on(features::SEEK_GOTO)
+                     ? "Describe what you remember, in your own words: \"the man swallowed by a fish\", "
+                       "\"love is patient\". Or type a verse, such as John 3:16. Then tap Seek."
+                     : "Describe what you remember, in your own words: \"the man swallowed by a fish\", "
+                       "\"Jesus said he is God\", \"love is patient\". Then tap Seek.";
   layoutSeekResults();
   g_dirty = true;
 }
 
+// Go to a verse: if the Seek text is a reference ("John 3:16", "Ps 23"), open it
+// straight away. Returns false if it is not one (then it is sought as words).
+bool goToReference() {
+  if (!features::on(features::SEEK_GOTO)) return false;
+  std::vector<verseref::BookNames> names;
+  for (int i = 0; i < g_pack.bookCount(); i++) {
+    const Book& b = g_pack.book(i);
+    names.push_back({b.name.c_str(), b.shortName.c_str(), b.osis.c_str(), b.chapters});
+  }
+  verseref::Ref r;
+  if (!verseref::parse(g_seekText, names, r)) return false;
+  const Book& b = g_pack.book(r.book);
+  if (r.chapter > b.chapters) {
+    g_seekResults.clear();
+    g_seekNote = b.name + (b.chapters == 1 ? " has 1 chapter." : " has " + String(b.chapters) + " chapters.");
+    layoutSeekResults();
+    g_dirty = true;
+    return true;
+  }
+  int verses = g_pack.versesInChapter(g_pack.chapterIndex(r.book, r.chapter));
+  if (r.verse > verses) {
+    g_seekResults.clear();
+    g_seekNote = b.name + " " + String(r.chapter) + " has " + String(verses) + " verses.";
+    layoutSeekResults();
+    g_dirty = true;
+    return true;
+  }
+  rwlog::log("Root Word: Seek goes to %s %d:%d", b.name.c_str(), r.chapter, r.verse);
+  openChapter(r.book, r.chapter, 0);
+  if (g_screen != Screen::Reader) return true;
+  if (r.verse > 1) g_scroll.pos = g_reader.verseY(r.verse - 1);
+  g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+  g_dirty = true;
+  return true;
+}
+
 void runSeek() {
   if (g_seekText.find_first_not_of(' ') == std::string::npos) return;
+  if (goToReference()) return;
   g_seekResults.clear();
   g_seekNote = seek::loaded() ? "Seeking..." : "Opening the Seek index (the first time takes a few seconds)...";
   layoutSeekResults();
@@ -1473,8 +1528,22 @@ void drawSeek(const Theme& t) {
     g_canvas.setFont(k.label && k.ch != 8 ? rwfont::bold(28) : rwfont::bold(36));
     g_canvas.setTextColor(action ? t.bg : t.buttonText);
     g_canvas.setTextDatum(textdatum_t::middle_center);
-    char one[2] = {(char)k.ch, 0};
-    g_canvas.drawString(k.label ? (k.ch == ' ' ? "" : k.label) : one, k.x + k.w / 2, k.y + k.h / 2);
+    if (k.ch == 8) {
+      // Backspace: drawn, since the fonts have no \u232B (it showed as an empty box).
+      uint32_t ink = t.buttonText, bg = t.button;
+      int cx = k.x + k.w / 2, cy = k.y + k.h / 2;
+      int bw = 60, bh = 40, tip = 18;  // body width/height, length of the point
+      int left = cx - bw / 2, top = cy - bh / 2;
+      g_canvas.fillRoundRect(left + tip, top, bw - tip, bh, 6, ink);  // round on the right only:
+      g_canvas.fillRect(left + tip - 1, top, 8, bh, ink);              // square where it meets the point
+      g_canvas.fillTriangle(left, cy, left + tip, top, left + tip, top + bh, ink);
+      int xc = left + tip + (bw - tip) / 2, d = 8;  // the cross, in the key's colour
+      g_canvas.drawWideLine(xc - d, cy - d, xc + d, cy + d, 2.5f, bg);
+      g_canvas.drawWideLine(xc - d, cy + d, xc + d, cy - d, 2.5f, bg);
+    } else {
+      char one[2] = {(char)k.ch, 0};
+      g_canvas.drawString(k.label ? (k.ch == ' ' ? "" : k.label) : one, k.x + k.w / 2, k.y + k.h / 2);
+    }
     g_canvas.setTextDatum(textdatum_t::top_left);
   }
 

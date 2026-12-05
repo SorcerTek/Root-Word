@@ -5,7 +5,7 @@
 namespace features {
 namespace {
 
-const Info INFO[COUNT] = {
+constexpr Info INFO[COUNT] = {
     {WELLSPRING, "f_well", "Wellspring", "Tap a word to see the Greek or Hebrew behind it.", true, -1},
     {HEBREW_POINTS, "f_hpts", "Hebrew vowel points", "Show the vowel marks under and over Hebrew letters.", true,
      WELLSPRING},
@@ -17,15 +17,26 @@ const Info INFO[COUNT] = {
     {LAMPLIGHT, "f_lamp", "Lamplight", "Light each word as it is read.", true, SHEMA},
     {SEEK, "f_seek", "Seek", "Find a passage from what you remember of it, in your own words (Seek, on the Books page).",
      true, -1},
+    {SEEK_GOTO, "f_goto", "Go to a verse",
+     "Type a reference in Seek, such as John 3:16 or Ps 23, to go straight there.", true, SEEK},
     {VERSE_PER_LINE, "f_vpl", "One verse per line", "Start each verse on a new line, numbers in the margin.", true,
      -1},
     {RED_LETTERS, "f_red", "Red letters", "Show the words of Jesus in red.", true, -1},
     {BOOT_ANIMATION, "f_boot", "Startup animation", "Play the animation and show the logo when Root Word starts.", true, -1},
-    {BOOKMARKS, "f_bookmarks", "Bookmarks",
-     "Press and hold a verse to bookmark it (or to remove its bookmark). Bookmarks is on the Books page.", true, -1},
     {DIM_IDLE, "f_dim", "Dim when idle",
      "Dim the screen after 3 minutes without a touch (not while Shema reads). A touch wakes it.", true, -1},
+    {BOOKMARKS, "f_bookmarks", "Bookmarks",
+     "Press and hold a verse to bookmark it (or to remove its bookmark). Bookmarks is on the Books page.", true, -1},
 };
+
+// The table must list the features in the same order as the Id enum (0.7.3 and
+// 0.7.4 had Bookmarks and Dim when idle swapped, so each switch worked the other).
+constexpr bool inOrder() {
+  for (int i = 0; i < COUNT; i++)
+    if (INFO[i].id != i) return false;
+  return true;
+}
+static_assert(inOrder(), "features: INFO must be in the order of the Id enum");
 
 bool g_on[COUNT];
 
