@@ -20,12 +20,9 @@ Newer Tab5 units with a revision 3 chip need the **m5stack-tab5-rev3** build ins
 
 ## Updating to a new version
 
-You do not need to take the SD card out to update. Root Word can show its SD card to your computer as a drive:
-
-1. In Root Word, tap **Books**, then **Settings**, then **Copy files over USB**.
-2. Connect the Tab5's USB-C port to your computer. The SD card appears as a drive.
-3. Copy the new `.bin` file into the card's `downloads` folder. If the new version's notes mention any new card files (such as `dailybread.txt` in 0.5.0), copy those into the `rootword` folder now too.
-4. **Eject the drive on the computer** before unplugging. Root Word goes back to reading by itself.
-5. Restart into M5 Launcher and install the new `.bin` from the SD card.
+1. Turn the Tab5 off, take out the SD card and put it in your computer's card reader.
+2. Copy the new `.bin` file into the card's `downloads` folder. If the new version's notes mention any new card files (such as `dailybread.txt` in 0.5.0), copy those into the `rootword` folder now too.
+3. **Eject the card on the computer**, then put it back in the Tab5.
+4. Open M5 Launcher and install the new `.bin` from the SD card.
 
 Your place in the Bible and your settings are kept when you update.

@@ -26,7 +26,7 @@
 #include "screen.h"
 #include "shema.h"
 #include "ui.h"
-#include "usbdisk.h"
+#include "rwlog.h"
 #include "wellspring.h"
 
 #ifndef ROOTWORD_VERSION
@@ -35,7 +35,7 @@
 
 namespace {
 
-enum class Screen { Reader, Books, Chapters, Message, Usb, Settings, Word, About, Seek, Bookmarks };
+enum class Screen { Reader, Books, Chapters, Message, Settings, Word, About, Seek, Bookmarks };
 
 enum ButtonId {
   BTN_BOOKS = 1,
@@ -46,10 +46,6 @@ enum ButtonId {
   BTN_LARGER,
   BTN_NIGHT,
   BTN_BACK,
-  BTN_USB,
-  BTN_USB_DONE,
-  BTN_USB_RECONNECT,
-  BTN_USB_SAFE,
   BTN_SETTINGS,
   BTN_SEEK,
   BTN_BOOKMARKS,
@@ -103,7 +99,7 @@ struct PanelAccess : lgfx::Panel_DSI {
 };
 
 bool IRAM_ATTR onRefresh(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void*) {
-  g_count++;
+  g_count = g_count + 1;  // (++ on a volatile is deprecated in C++20)
   BaseType_t woke = pdFALSE;
   xSemaphoreGiveFromISR(g_sem, &woke);
   return woke == pdTRUE;
@@ -136,14 +132,14 @@ void wait() {
     g_misses = 0;
   } else if (++g_misses >= 3) {
     g_sem = nullptr;
-    usbdisk::log("Root Word: no refresh signal from the screen, using a timer");
+    rwlog::log("Root Word: no refresh signal from the screen, using a timer");
   }
 }
 }  // namespace vsync
 
 // ---------------------------------------------------------------- scroll timing
 // Measured once a second while scrolling; shown small in the header and printed
-// to the USB serial log.
+// to the serial log.
 struct Perf {
   uint32_t start = 0, frames = 0, drawUs = 0, drawMaxUs = 0, waitUs = 0, gapMaxMs = 0, lastFrame = 0;
   uint32_t scrollUs = 0, textUs = 0, pushUs = 0, pushMaxUs = 0, pixels = 0, full = 0;
@@ -189,7 +185,7 @@ void perfReport() {
   g_perfText = buf;
   g_perfChanged = true;
 #endif
-  usbdisk::log("[scroll] %s | shift %.1f text %.1f copy %.1f (max %.1f) ms | %u px/s | %u full redraws", buf,
+  rwlog::log("[scroll] %s | shift %.1f text %.1f copy %.1f (max %.1f) ms | %u px/s | %u full redraws", buf,
                g_perf.scrollUs / 1000.0f / f, g_perf.textUs / 1000.0f / f, g_perf.pushUs / 1000.0f / f,
                g_perf.pushMaxUs / 1000.0f, (unsigned)(g_perf.pixels * 1000 / el), (unsigned)g_perf.full);
   g_perf = Perf();
@@ -295,7 +291,6 @@ void layoutReader() {
 
 void openChapter(int book, int chapter, int scrollTo = 0) {
   // The card belongs to the chapter shown at startup; another chapter puts it away.
-  // (Opening the same chapter again, e.g. after the USB drive, keeps it.)
   if (g_cardShown && (book != g_cardBook || chapter != g_cardChapter)) g_cardShown = false;
   if (!g_shemaNext) shema::stop();
   if (!g_reader.load(g_pack, book, chapter)) {
@@ -522,11 +517,11 @@ void openAbout() {
   showDoc(Screen::About, "About");
 }
 
-// ---- Settings: a switch for every feature, plus USB and About.
+// ---- Settings: a switch for every feature, plus About.
 constexpr int VOL_BTN = 84;  // size of the Volume row's − and + buttons
 
 struct SettingsRow {
-  enum Kind : uint8_t { SWITCH, VOICE, VOLUME, SLEEP, LAMPCOLOR, BRIGHT, USB, ABOUT } kind;
+  enum Kind : uint8_t { SWITCH, VOICE, VOLUME, SLEEP, LAMPCOLOR, BRIGHT, ABOUT } kind;
   int8_t feature;
   int y, h;
 };
@@ -598,8 +593,6 @@ void layoutSettings() {
   y += 50;  // "More" heading
   g_rows.push_back({SettingsRow::BRIGHT, -1, y, 136});
   y += 136 + 14;
-  g_rows.push_back({SettingsRow::USB, -1, y, 120});
-  y += 134;
   g_rows.push_back({SettingsRow::ABOUT, -1, y, 120});
   y += 134;
   g_settingsH = y + 30;
@@ -652,7 +645,7 @@ void drawSettings(const Theme& t, int scroll) {
   g_canvas.drawString("Features", ROW_M + 10, (g_rows.empty() ? y : y0 + g_rows[0].y) - 44);
   for (auto& r : g_rows) {
     int ry = y0 + r.y;
-    if ((r.kind == SettingsRow::USB || r.kind == SettingsRow::ABOUT) && !moreDone) {
+    if ((r.kind == SettingsRow::BRIGHT || r.kind == SettingsRow::ABOUT) && !moreDone) {
       g_canvas.setFont(rwfont::bold(26));
       g_canvas.setTextColor(t.heading);
       g_canvas.drawString("More", ROW_M + 10, ry - 44);
@@ -747,9 +740,8 @@ void drawSettings(const Theme& t, int scroll) {
         g_canvas.setTextDatum(textdatum_t::top_left);
       }
     } else {
-      const char* title = r.kind == SettingsRow::USB ? "Copy files over USB" : "About Root Word";
-      const char* about = r.kind == SettingsRow::USB ? "Show the SD card on a computer as a drive."
-                                                    : "Version, memory and credits.";
+      const char* title = "About Root Word";
+      const char* about = "Version, memory and credits.";
       g_canvas.drawString(title, x + 20, ry + 18);
       g_canvas.setFont(small);
       g_canvas.setTextColor(t.heading);
@@ -763,8 +755,6 @@ void drawSettings(const Theme& t, int scroll) {
   }
   g_canvas.clearClipRect();
 }
-
-void openUsb();
 
 // Turn a feature on or off and do what that needs (load or free memory).
 void toggleFeature(features::Id id) {
@@ -801,7 +791,7 @@ void toggleFeature(features::Id id) {
     default: break;
   }
   features::set(id, on);
-  usbdisk::log("Root Word: %s %s, free PSRAM %u KB", features::info(id).title, on ? "on" : "off",
+  rwlog::log("Root Word: %s %s, free PSRAM %u KB", features::info(id).title, on ? "on" : "off",
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
   layoutSettings();  // a switch may show or hide the ones under it
   g_scroll.setMax(g_settingsH - (H - BAR_H));
@@ -886,7 +876,6 @@ void settingsTap(int x, int y) {
     else if (r.kind == SettingsRow::BRIGHT) brightTap(x);
     else if (r.kind == SettingsRow::SLEEP) nextSleep();
     else if (r.kind == SettingsRow::LAMPCOLOR) nextLampColor();
-    else if (r.kind == SettingsRow::USB) openUsb();
     else openAbout();
     return;
   }
@@ -950,12 +939,6 @@ void layoutButtons() {
   } else if (g_screen == Screen::Settings || g_screen == Screen::Word || g_screen == Screen::About ||
              g_screen == Screen::Seek || g_screen == Screen::Bookmarks) {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK, "\xE2\x80\xB9 Back"});
-  } else if (g_screen == Screen::Usb) {
-    int bw = (W - 4 * 30) / 3;
-    g_buttons.push_back({(int16_t)30, (int16_t)(H - 220), (int16_t)bw, 100, BTN_USB_RECONNECT, "Reconnect"});
-    g_buttons.push_back({(int16_t)(60 + bw), (int16_t)(H - 220), (int16_t)bw, 100, BTN_USB_SAFE,
-                         board::multiSector() ? "Fast: on" : "Fast: off"});
-    g_buttons.push_back({(int16_t)(90 + 2 * bw), (int16_t)(H - 220), (int16_t)bw, 100, BTN_USB_DONE, "Done"});
   }
 }
 
@@ -1069,7 +1052,6 @@ void present(int y0, int y1) {
   M5.Display.clearClipRect();
 }
 
-void drawUsbStatus(const Theme& t);
 void drawSeek(const Theme& t);
 void drawBookmarks(const Theme& t);
 void drawToast(const Theme& t);
@@ -1085,10 +1067,6 @@ void render() {
     drawSeek(t);
   } else if (g_screen == Screen::Bookmarks) {
     drawBookmarks(t);
-  } else if (g_screen == Screen::Usb) {
-    drawMessage(t);
-    drawUsbStatus(t);
-    for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(36));
   } else if (g_screen == Screen::Settings || g_screen == Screen::Word || g_screen == Screen::About) {
     g_canvas.fillScreen(t.bg);
     if (g_screen == Screen::Settings) drawSettings(t, (int)g_scroll.pos);
@@ -1698,111 +1676,6 @@ void drawBookmarks(const Theme& t) {
   drawBattery(t, W - 20, BAR_H / 2, t.bar);
 }
 
-// ---------------------------------------------------------------- USB drive mode
-
-const char* USB_WAITING =
-    "Connect the Tab5's USB-C port to your computer. The SD card will show up there as a drive.\n\n"
-    "Copy your files, then eject the drive on the computer. Root Word goes back to reading by itself.";
-const char* USB_CONNECTED =
-    "The SD card is open on your computer.\n\n"
-    "When you have finished copying, eject the drive on the computer before unplugging. "
-    "Root Word goes back to reading by itself.";
-
-bool g_usbUsed = false;
-uint32_t g_usbShownMs = 0, g_usbStatusMs = 0;
-uint32_t g_usbLastKB = 0, g_usbLastMs = 0;
-float g_usbSpeed = 0;  // MB/s over the last half second
-
-// Live status under the message: is the computer connected, how much has moved,
-// and how fast. Helps tell "the computer never saw it" from "it is slow".
-void drawUsbStatus(const Theme& t) {
-  int y = H - 420;
-  const lgfx::IFont* f = rwfont::body(0, rwfont::REGULAR);
-  g_canvas.setFont(f);
-  g_canvas.setTextColor(t.heading);
-  char line[96];
-  bool conn = usbdisk::connected();
-  snprintf(line, sizeof(line), "Computer: %s", conn ? "connected" : "not connected yet");
-  g_canvas.drawString(line, 60, y);
-  snprintf(line, sizeof(line), "Card: %s, %s", board::sdMode(),
-           board::multiSector() ? "several sectors at a time" : "one sector at a time");
-  g_canvas.drawString(line, 60, y + 44);
-  snprintf(line, sizeof(line), "Read %.1f MB, written %.1f MB, now %.2f MB/s", usbdisk::readKB() / 1024.0,
-           usbdisk::writtenKB() / 1024.0, g_usbSpeed);
-  g_canvas.drawString(line, 60, y + 88);
-  g_canvas.drawString(usbdisk::trouble().c_str(), 60, y + 132);
-  if (!conn && millis() - g_usbShownMs > 8000) {
-    g_canvas.drawString("Not seen yet? Tap Reconnect, or try another cable or port.", 60, y + 176);
-  }
-}
-
-void openUsb() {
-  shema::stop();  // the card is about to be handed to the computer
-  g_reader.setHighlight(-1, -1);
-  g_scroll.stop();
-  g_scroll.pos = 0;
-  g_scroll.setMax(0);
-  g_screen = Screen::Usb;
-  if (usbdisk::start()) {
-    g_usbUsed = false;
-    g_usbShownMs = millis();
-    g_usbLastKB = 0;
-    g_usbLastMs = millis();
-    g_usbSpeed = 0;
-    g_message = USB_WAITING;
-  } else {
-    g_message = String(usbdisk::status()) + " Tap Done to go back.";
-  }
-  g_dirty = true;
-}
-
-// Leave USB drive mode: stop showing the card, then mount it again so Root Word
-// sees whatever the computer changed.
-void closeUsb() {
-  usbdisk::stop();
-  delay(200);
-  fs::FS* sd = board::remountSD();
-  if (!sd) {
-    delay(500);  // one more try before giving up
-    sd = board::remountSD();
-  }
-  usbdisk::log("USB drive closed, SD card %s", sd ? board::sdMode() : "not mounted");
-  if (!sd) {
-    showMessage("The SD card could not be opened again. Restart the Tab5.");
-    return;
-  }
-  if (!g_pack.open(*sd)) {
-    showMessage(g_pack.error() + " Copy the rootword folder to the root of the SD card, then restart.");
-    return;
-  }
-  // The computer may have changed the fonts: load Wellspring's again if it is on.
-  if (rwfont::wellspringLoaded()) rwfont::unloadWellspring();
-  if (features::on(features::WELLSPRING)) rwfont::loadWellspring(*sd, g_pack.root());
-  openChapter(g_book, g_chapter, g_readerScroll);
-}
-
-void updateUsb() {
-  if (g_screen != Screen::Usb) return;
-  if (usbdisk::ejected()) {
-    closeUsb();
-    return;
-  }
-  if (usbdisk::used() && !g_usbUsed) {
-    g_usbUsed = true;
-    g_message = USB_CONNECTED;
-    g_dirty = true;
-  }
-  uint32_t now = millis();
-  if (now - g_usbStatusMs >= 500) {  // refresh the status lines twice a second
-    uint32_t kb = usbdisk::readKB() + usbdisk::writtenKB();
-    g_usbSpeed = (kb - g_usbLastKB) / 1024.0f / ((now - g_usbLastMs) / 1000.0f);
-    g_usbLastKB = kb;
-    g_usbLastMs = now;
-    g_usbStatusMs = now;
-    g_dirty = true;
-  }
-}
-
 // ---------------------------------------------------------------- Shema and Lamplight
 
 // The Listen / Pause button.
@@ -1820,13 +1693,13 @@ void listen() {
     g_doc.clear();
     g_doc.para(shema::error(), rwfont::body(1, rwfont::REGULAR), Doc::BODY, 20);
     g_doc.para("Shema reads from the shema folder inside rootword on the SD card. Copy it over from the "
-               "Shema audio pack (Settings, Copy files over USB), or turn Shema off in Settings.",
+               "Shema audio pack with a card reader, or turn Shema off in Settings.",
                rwfont::body(1, rwfont::REGULAR), Doc::MUTED, 20);
     showDoc(Screen::Word, "Shema");
     return;
   }
   startSleepTimer();
-  usbdisk::log("Root Word: Shema reading %s %d from verse %d, free PSRAM %u KB",
+  rwlog::log("Root Word: Shema reading %s %d from verse %d, free PSRAM %u KB",
                g_pack.book(g_book).name.c_str(), g_chapter, verse + 1,
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
   g_dirty = true;
@@ -1936,21 +1809,10 @@ void onButton(int id) {
       g_dirty = true;
       saveSoon();
       break;
-    case BTN_USB: openUsb(); break;
     case BTN_SETTINGS: openSettings(); break;
     case BTN_SEEK: openSeek(); break;
     case BTN_BOOKMARKS: openBookmarks(); break;
     case BTN_LISTEN: listen(); break;
-    case BTN_USB_DONE: closeUsb(); break;
-    case BTN_USB_SAFE:  // switch multi-sector transfers, then let the computer start over
-      board::setMultiSector(!board::multiSector());
-      usbdisk::reconnect();
-      g_dirty = true;
-      break;
-    case BTN_USB_RECONNECT:
-      usbdisk::reconnect();
-      g_dirty = true;
-      break;
     case BTN_BACK:
       if (g_screen == Screen::Chapters) {
         openBooks();
@@ -2079,10 +1941,9 @@ void setup() {
   g_canvas.pushSprite(0, 0);
 
   loadSettings();
-  applyBrightness();
 
   fs::FS* sd = board::mountSD();
-  usbdisk::begin();  // USB-C: serial log + (empty) drive
+  applyBrightness();
   if (!sd) {
     showMessage("No SD card found. Insert a FAT32 microSD card that has the rootword folder on it, then restart.");
     return;
@@ -2108,8 +1969,8 @@ void setup() {
     return;
   }
   if (features::on(features::WELLSPRING) && !rwfont::loadWellspring(*sd, g_pack.root()))
-    usbdisk::log("Root Word: Wellspring fonts not loaded: %s", rwfont::error().c_str());
-  usbdisk::log("Root Word %s: fonts loaded, SD mode %s, refresh sync %s, fast copy %s (rotation %d, %s)",
+    rwlog::log("Root Word: Wellspring fonts not loaded: %s", rwfont::error().c_str());
+  rwlog::log("Root Word %s: fonts loaded, SD mode %s, refresh sync %s, fast copy %s (rotation %d, %s)",
                ROOTWORD_VERSION, board::sdMode(), synced ? "on" : "off", fastCopy ? "on" : "off", screen::rotation(),
                screen::hardware() ? "picture processor" : "CPU");
   if (haveBoot) {
@@ -2137,9 +1998,9 @@ void setup() {
       g_cardChapter = g_chapter;
       g_cardReturn = saved;
       saved = 0;  // open at the top so the card is seen
-      usbdisk::log("Root Word: Daily Bread %s", v.reference.c_str());
+      rwlog::log("Root Word: Daily Bread %s", v.reference.c_str());
     } else {
-      usbdisk::log("Root Word: Daily Bread: %s", dailybread::error().c_str());
+      rwlog::log("Root Word: Daily Bread: %s", dailybread::error().c_str());
     }
   }
   openChapter(g_book, g_chapter, saved);
@@ -2163,7 +2024,6 @@ void loop() {
   updateShema();
   updateSleep();
   updateBattery();
-  updateUsb();
   if (g_saveAt && millis() > g_saveAt) saveNow();
   if (!g_cardShown && g_card.hasIcon()) g_card.freeIcon();  // the card was put away
   if (g_toastUntil && millis() > g_toastUntil) {  // the bookmark note has been shown long enough

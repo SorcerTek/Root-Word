@@ -3,6 +3,16 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.7.6
+
+- **USB drive mode is removed** (Settings > Copy files over USB). Copy files to the SD card with a card reader. The USB-C port is back to the chip's own USB serial port, which carries Root Word's log. The firmware file is about 75 KB smaller.
+- The "More" heading in Settings now sits above Brightness, where it belongs.
+- Code cleanup: unused helpers removed, no other changes.
+
+## 0.7.5
+
+- Fixed: the red bookmark ribbon never showed. The verse numbers were laid out without knowing which verse they belonged to, so the reader could not tell which ones were bookmarked.
+
 ## 0.7.4
 
 - Bookmarks: holding a verse now answers at once, while your finger is still down: "Bookmark added: John 3:16" (or "Bookmark removed") shows over the bottom bar for 2 seconds. Before, the note was hidden behind the text. One hold changes it once.

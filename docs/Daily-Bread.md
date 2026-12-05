@@ -25,7 +25,7 @@ If you would rather be surprised by any verse at all, turn on **Settings > Any v
 
 `dailybread.txt` is a plain text file in the `rootword` folder on the SD card, and you are welcome to change it: add your favourite verses, remove some, or replace the whole list.
 
-To edit it, use **Settings > Copy files over USB** to see the card on your computer (or take the card out), open `dailybread.txt` in any plain text editor (such as TextEdit in plain text mode, or Notepad), save it, then eject the drive.
+To edit it, put the SD card in your computer's card reader, open `dailybread.txt` in any plain text editor (such as TextEdit in plain text mode, or Notepad), save it, then eject the card.
 
 ### The rules
 

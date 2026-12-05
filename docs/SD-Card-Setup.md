@@ -39,4 +39,4 @@ The `boot` folder holds the startup animation and logo. If it is missing, Root W
 
 ## Adding files later
 
-You can copy files onto the card without taking it out: tap **Settings > Copy files over USB**, connect the Tab5 to a computer, copy the files, then eject the drive on the computer. Root Word picks up the new files when it goes back to reading.
+Turn the Tab5 off, put the SD card in your computer's card reader, copy the files, eject the card, and put it back in the Tab5.

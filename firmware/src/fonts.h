@@ -43,7 +43,5 @@ const lgfx::IFont* wsBig();
 // vowel points becomes one character, in right-to-left display order. Other
 // text is unchanged. points=false drops the vowel points.
 std::string shape(const std::string& utf8, bool points);
-// True if the text contains any Hebrew letters.
-bool hasHebrew(const std::string& utf8);
 
 }  // namespace rwfont

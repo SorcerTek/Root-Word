@@ -184,7 +184,7 @@ void Reader::layout(M5Canvas& m, int width, int sizeIndex) {
       if (i > 0 && (v.flags & VF_PARAGRAPH) && headingsBefore_[i].empty()) y += lineH_ / 4;
       verseY_[i] = y;
       lineLeft = textLeft;
-      addRun(textLeft - gap - nw, y + vnumDrop, S_VNUM, num.data(), num.size());
+      addRun(textLeft - gap - nw, y + vnumDrop, S_VNUM, num.data(), num.size(), 0, i);  // verse index: for the bookmark ribbon
       x = textLeft;
       lineEmpty = false;
     } else {
@@ -200,7 +200,7 @@ void Reader::layout(M5Canvas& m, int width, int sizeIndex) {
         lineEmpty = true;
         verseY_[i] = y;
       }
-      addRun(x, y, S_VNUM, num.data(), num.size());
+      addRun(x, y, S_VNUM, num.data(), num.size(), 0, i);
       x += nw + space / 2;
       lineEmpty = false;
     }

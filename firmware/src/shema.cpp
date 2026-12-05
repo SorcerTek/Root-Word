@@ -10,7 +10,7 @@
 #define MINIMP3_ONLY_MP3
 #define MINIMP3_NO_SIMD
 #include "minimp3.h"
-#include "usbdisk.h"
+#include "rwlog.h"
 
 namespace shema {
 namespace {
@@ -57,7 +57,7 @@ void setAmp(bool on) {
 // One line per play and per plug/unplug, in rootword/shema-log.txt, so the
 // detect line's sense can be checked from the card.
 void logHeadphones(const char* why, uint8_t raw) {
-  usbdisk::log("Shema: %s: HP_DET raw=%d -> headphones %s", why, (raw & HP_DET) ? 1 : 0, g_hp ? "in" : "out");
+  rwlog::log("Shema: %s: HP_DET raw=%d -> headphones %s", why, (raw & HP_DET) ? 1 : 0, g_hp ? "in" : "out");
   if (!g_fs) return;
   File f = g_fs->open(g_root + "/shema-log.txt", FILE_APPEND);
   if (!f) return;

@@ -182,15 +182,6 @@ size_t wellspringBytes() { return g_wsBytes; }
 const lgfx::IFont* ws(bool large) { return get(large ? "ws-40" : "ws-30"); }
 const lgfx::IFont* wsBig() { return get("ws-64"); }
 
-bool hasHebrew(const std::string& s) {
-  for (size_t i = 0; i < s.size();) {
-    uint32_t cp;
-    i += nextChar(s, i, cp);
-    if (cp >= 0x5D0 && cp <= 0x5EA) return true;
-  }
-  return false;
-}
-
 std::string shape(const std::string& s, bool points) {
   std::string out;
   out.reserve(s.size());

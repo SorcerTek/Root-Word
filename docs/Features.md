@@ -40,15 +40,11 @@ Tap **Books**, then **Settings** at the top right of the book list, to turn each
 | Red letters | Show the words of Jesus in red. |
 | Startup animation | Play the animation and show the logo when Root Word starts. |
 
-Settings also has two more items: **Copy files over USB** and **About Root Word**.
+Settings also has **About Root Word**.
 
 ## About page
 
 **Settings > About Root Word** shows the version number, how much memory is free, whether Wellspring's fonts are loaded, how the SD card is connected, and the credits for the Bible text, word data and fonts.
-
-## USB drive mode
-
-**Settings > Copy files over USB** lets your computer see the Tab5's SD card as a drive, through the USB-C port. Copy your files (a new version of Root Word, an edited `dailybread.txt`, and so on), then **eject the drive on the computer** before unplugging. Root Word goes back to where you were reading by itself and picks up any new files. The connection runs at about 1 MB a second, so large copies take a little while.
 
 ## Coming later
 

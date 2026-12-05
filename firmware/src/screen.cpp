@@ -1,6 +1,6 @@
 #include "screen.h"
 
-#include "usbdisk.h"
+#include "rwlog.h"
 
 #include <driver/ppa.h>
 #include <esp_cache.h>
@@ -128,7 +128,7 @@ void copyRows(const uint16_t* src, int srcH, int srcRow, int rows, int dstRow) {
     op.mode = PPA_TRANS_MODE_BLOCKING;
     if (ppa_do_scale_rotate_mirror(g_ppa, &op) == ESP_OK) return;
     // If the PPA refuses, stop using it and fall through to the CPU.
-    usbdisk::log("Root Word: picture processor refused a copy, using the CPU");
+    rwlog::log("Root Word: picture processor refused a copy, using the CPU");
     ppa_unregister_client(g_ppa);
     g_ppa = nullptr;
   }

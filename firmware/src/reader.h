@@ -26,7 +26,6 @@ class Reader {
   int verseAt(int y) const;
   // Document position of a verse (0-based within the chapter).
   int verseY(int index) const;
-  int verseCount() const { return (int)verses_.size(); }
 
   // true: one verse per line with numbers in a left margin column (like a printed Bible).
   // false: verses run on as paragraphs with small inline numbers.

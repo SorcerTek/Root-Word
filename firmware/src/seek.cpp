@@ -8,7 +8,7 @@
 #include <map>
 #include <set>
 
-#include "usbdisk.h"
+#include "rwlog.h"
 
 namespace seek {
 namespace {
@@ -281,7 +281,7 @@ bool load(fs::FS& fs, const String& root) {
     g_stop.insert(ws.begin(), ws.end());
   }
   g_loaded = true;
-  usbdisk::log("Seek: index loaded (%u words), free PSRAM %u KB", (unsigned)g_words,
+  rwlog::log("Seek: index loaded (%u words), free PSRAM %u KB", (unsigned)g_words,
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
   return true;
 }
@@ -550,7 +550,7 @@ bool search(const std::string& question, const std::vector<uint32_t>& chapterFir
   if (idx) idx.close();
   if (txt) txt.close();
   for (float* p : {s, tv, sv, e, h, tmp}) heap_caps_free(p);
-  usbdisk::log("Seek: \"%s\": %u results in %u ms", question.c_str(), (unsigned)out.size(),
+  rwlog::log("Seek: \"%s\": %u results in %u ms", question.c_str(), (unsigned)out.size(),
                (unsigned)(millis() - t0));
   return true;
 }
