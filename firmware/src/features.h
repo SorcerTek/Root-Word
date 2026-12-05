@@ -25,6 +25,7 @@ enum Id : uint8_t {
   BOOT_ANIMATION, // play the animation at startup
   DIM_IDLE,       // dim the screen after a few minutes without a touch
   BOOKMARKS,      // press and hold a verse to keep it in a list
+  KEYBOARD,       // the M5Stack Tab5 Keyboard on Ext.Port1
   COUNT
 };
 

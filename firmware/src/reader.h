@@ -95,6 +95,7 @@ class Reader {
   int sizeIndex_ = 2;
   int lineH_ = 50;
   int left_ = 24, right_ = 696;
+  static constexpr int COLUMN_MAX = 900;
   int contentH_ = 0;
   int inset_ = 0;
   // Fonts looked up once per layout (title, verse number, italic, regular), so

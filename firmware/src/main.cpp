@@ -27,6 +27,7 @@
 #include "shema.h"
 #include "ui.h"
 #include "rwlog.h"
+#include "tab5kb.h"
 #include "verseref.h"
 #include "wellspring.h"
 
@@ -348,7 +349,7 @@ void openBooks() {
     if (i == 39) g_grid.addHeader("New Testament");
     g_grid.add(g_pack.book(i).shortName, i);
   }
-  g_grid.layout(W, 4);
+  g_grid.layout(W, W > H ? 8 : 4);
   g_scroll.stop();
   g_scroll.setMax(g_grid.contentHeight() - (H - BAR_H));
   // Start with the current book in view.
@@ -367,7 +368,7 @@ void openChapters(int book) {
   }
   g_grid.clear();
   for (int c = 1; c <= b.chapters; c++) g_grid.add(String(c), c);
-  g_grid.layout(W, 5);
+  g_grid.layout(W, W > H ? 10 : 5);
   g_scroll.stop();
   g_scroll.pos = 0;
   g_scroll.setMax(g_grid.contentHeight() - (H - BAR_H));
@@ -425,7 +426,7 @@ void leaveReader() {
 }
 
 void showDoc(Screen screen, const String& title) {
-  g_doc.layout(g_canvas, W, 40);
+  g_doc.layout(g_canvas, W, std::max(40, (W - 900) / 2));
   g_docTitle = title;
   g_scroll.stop();
   g_scroll.pos = 0;
@@ -478,6 +479,16 @@ void openAbout() {
     snprintf(buf, sizeof(buf), "Wellspring is off, so its fonts are not loaded.");
   g_doc.para(buf, body, Doc::BODY, 8);
   g_doc.para(std::string("SD card: ") + board::sdMode() + ".", body, Doc::BODY, 8);
+  g_doc.para(std::string("Tab5 keyboard: ") +
+                 (!features::on(features::KEYBOARD) ? "switched off in Settings."
+                  : tab5kb::attached()              ? "attached."
+                                                    : "not found."),
+             body, Doc::BODY, 8);
+  g_doc.para(std::string("Tab5 keyboard: ") +
+                 (!features::on(features::KEYBOARD) ? "switched off in Settings."
+                  : tab5kb::attached()              ? "attached."
+                                                    : "not found."),
+             body, Doc::BODY, 8);
 
   g_doc.para("Credits", head, Doc::MUTED, 34);
   File f = g_pack.storage()->open(g_pack.root() + "/LICENSES.txt", FILE_READ);
@@ -1255,8 +1266,36 @@ const char* KEY_ROWS[] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
 
 // Go to a verse adds a row of digits and a ':' key.
 int seekKeyRows() { return features::on(features::SEEK_GOTO) ? 5 : 4; }
-int seekKeyboardTop() { return H - (seekKeyRows() * (KEY_H + KEY_GAP) + KEY_GAP); }
 int seekResultsTop() { return BAR_H + 16 + SEEK_BOX_H + 12; }
+
+// Where the keyboard and the results go. Portrait: results above a full-width
+// keyboard. Landscape: results on the left, a smaller keyboard on the right.
+struct SeekGeom {
+  int kbX, kbW, kbTop, keyH;  // on-screen keyboard
+  int resX, resW, resBottom;  // results
+};
+SeekGeom seekGeom() {
+  SeekGeom g;
+  int rows = seekKeyRows();
+  if (W > H) {
+    g.keyH = 72;
+    g.kbW = W * 11 / 20;
+    g.kbX = W - g.kbW;
+    g.resX = 0;
+    g.resW = g.kbX;
+    g.resBottom = H;
+  } else {
+    g.keyH = KEY_H;
+    g.kbW = W;
+    g.kbX = 0;
+    g.resX = 0;
+    g.resW = W;
+  }
+  g.kbTop = H - (rows * (g.keyH + KEY_GAP) + KEY_GAP);
+  if (W <= H) g.resBottom = g.kbTop;
+  return g;
+}
+int seekResultsBottom() { return seekGeom().resBottom; }
 
 struct Key {
   int x, y, w, h;
@@ -1266,35 +1305,36 @@ struct Key {
 
 void seekKeys(std::vector<Key>& keys) {
   keys.clear();
+  SeekGeom g = seekGeom();
   bool digits = features::on(features::SEEK_GOTO);
-  int top = seekKeyboardTop() + KEY_GAP;
-  int kw = (W - 11 * KEY_GAP) / 10;
+  int top = g.kbTop + KEY_GAP, kh = g.keyH, L = g.kbX, R = g.kbX + g.kbW;  // keyboard's left and right edges
+  int kw = (g.kbW - 11 * KEY_GAP) / 10;
   if (digits) {
-    int x = KEY_GAP;
-    for (const char* d = "1234567890"; *d; d++, x += kw + KEY_GAP) keys.push_back({x, top, kw, KEY_H, *d, nullptr});
-    top += KEY_H + KEY_GAP;
+    int x = L + KEY_GAP;
+    for (const char* d = "1234567890"; *d; d++, x += kw + KEY_GAP) keys.push_back({x, top, kw, kh, *d, nullptr});
+    top += kh + KEY_GAP;
   }
   for (int r = 0; r < 3; r++) {
     const char* row = KEY_ROWS[r];
     int n = strlen(row);
-    int x = (W - (n * kw + (n - 1) * KEY_GAP)) / 2;
-    if (r == 2) x = KEY_GAP + kw / 2;
-    int y = top + r * (KEY_H + KEY_GAP);
-    for (int i = 0; i < n; i++, x += kw + KEY_GAP) keys.push_back({x, y, kw, KEY_H, row[i], nullptr});
-    if (r == 2) keys.push_back({x, y, W - KEY_GAP - x, KEY_H, 8, nullptr});  // backspace, drawn
+    int x = L + (g.kbW - (n * kw + (n - 1) * KEY_GAP)) / 2;
+    if (r == 2) x = L + KEY_GAP + kw / 2;
+    int y = top + r * (kh + KEY_GAP);
+    for (int i = 0; i < n; i++, x += kw + KEY_GAP) keys.push_back({x, y, kw, kh, row[i], nullptr});
+    if (r == 2) keys.push_back({x, y, R - KEY_GAP - x, kh, 8, nullptr});  // backspace, drawn
   }
   // Bottom row: Clear, [:], space, Seek.
-  int y = top + 3 * (KEY_H + KEY_GAP);
+  int y = top + 3 * (kh + KEY_GAP);
   int cw = kw * 2;
   int seekW = cw + kw / 2;
-  keys.push_back({KEY_GAP, y, cw, KEY_H, 1, "Clear"});
-  int x = KEY_GAP * 2 + cw;
+  keys.push_back({L + KEY_GAP, y, cw, kh, 1, "Clear"});
+  int x = L + KEY_GAP * 2 + cw;
   if (digits) {
-    keys.push_back({x, y, kw, KEY_H, ':', nullptr});
+    keys.push_back({x, y, kw, kh, ':', nullptr});
     x += kw + KEY_GAP;
   }
-  keys.push_back({W - KEY_GAP - seekW, y, seekW, KEY_H, '\n', "Seek"});
-  keys.push_back({x, y, (W - KEY_GAP - seekW) - KEY_GAP - x, KEY_H, ' ', "space"});
+  keys.push_back({R - KEY_GAP - seekW, y, seekW, kh, '\n', "Seek"});
+  keys.push_back({x, y, (R - KEY_GAP - seekW) - KEY_GAP - x, kh, ' ', "space"});
 }
 
 void layoutSeekResults() {
@@ -1307,7 +1347,7 @@ void layoutSeekResults() {
   g_seekDocH = y;
   g_scroll.stop();
   g_scroll.pos = 0;
-  g_scroll.setMax(g_seekDocH - (seekKeyboardTop() - seekResultsTop()));
+  g_scroll.setMax(g_seekDocH - (seekResultsBottom() - seekResultsTop()));
 }
 
 void openSeek() {
@@ -1417,7 +1457,8 @@ void seekTap(int x, int y) {
     }
   }
   int top = seekResultsTop();
-  if (y < top || y >= seekKeyboardTop()) return;
+  SeekGeom g = seekGeom();
+  if (y < top || y >= g.resBottom || x < g.resX || x >= g.resX + g.resW) return;
   int docY = y - top + (int)g_scroll.pos;
   for (size_t i = 0; i < g_seekRowY.size(); i++) {
     int y0 = g_seekRowY[i], y1 = i + 1 < g_seekRowY.size() ? g_seekRowY[i + 1] : g_seekDocH;
@@ -1466,35 +1507,36 @@ std::vector<std::string> seekLines(const std::string& text, int width, int lines
 
 void drawSeek(const Theme& t) {
   g_canvas.fillScreen(t.bg);
-  int kbTop = seekKeyboardTop(), top = seekResultsTop();
+  SeekGeom g = seekGeom();
+  int top = seekResultsTop(), resBottom = g.resBottom, rx = g.resX, rw = g.resW;
   // Results (or a note), clipped to their area.
-  g_canvas.setClipRect(0, top, W, kbTop - top);
+  g_canvas.setClipRect(rx, top, rw, resBottom - top);
   int scroll = (int)g_scroll.pos;
   if (!g_seekNote.isEmpty()) {
     g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
     g_canvas.setTextColor(t.heading);
     int y = top + 20;
-    for (auto& l : seekLines(g_seekNote.c_str(), W - 80, 8)) {
-      g_canvas.drawString(l.c_str(), 40, y);
+    for (auto& l : seekLines(g_seekNote.c_str(), rw - 80, 8)) {
+      g_canvas.drawString(l.c_str(), rx + 40, y);
       y += 40;
     }
   }
   for (size_t i = 0; i < g_seekResults.size(); i++) {
     int y = top + g_seekRowY[i] - scroll;
-    if (y > kbTop || y + 140 < top) continue;
+    if (y > resBottom || y + 140 < top) continue;
     const seek::Result& r = g_seekResults[i];
     g_canvas.setFont(rwfont::bold(30));
     g_canvas.setTextColor(t.verseNum);
-    g_canvas.drawString(seekRef(r).c_str(), 32, y);
+    g_canvas.drawString(seekRef(r).c_str(), rx + 32, y);
     g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
     g_canvas.setTextColor(t.text);
     std::string text = std::to_string(r.best) + " " + r.text;
     int ly = y + 46;
-    for (auto& l : seekLines(text, W - 64, 2)) {
-      g_canvas.drawString(l.c_str(), 32, ly);
+    for (auto& l : seekLines(text, rw - 64, 2)) {
+      g_canvas.drawString(l.c_str(), rx + 32, ly);
       ly += 38;
     }
-    g_canvas.drawFastHLine(32, y + 46 + 2 * 38 + 10, W - 64, t.line);
+    g_canvas.drawFastHLine(rx + 32, y + 46 + 2 * 38 + 10, rw - 64, t.line);
   }
   g_canvas.clearClipRect();
 
@@ -1517,8 +1559,9 @@ void drawSeek(const Theme& t) {
   g_canvas.setTextDatum(textdatum_t::top_left);
 
   // The keyboard.
-  g_canvas.fillRect(0, kbTop, W, H - kbTop, t.bar);
-  g_canvas.drawFastHLine(0, kbTop, W, t.line);
+  g_canvas.fillRect(g.kbX, g.kbTop, g.kbW, H - g.kbTop, t.bar);
+  g_canvas.drawFastHLine(g.kbX, g.kbTop, g.kbW, t.line);
+  if (g.kbX > 0) g_canvas.drawFastVLine(g.kbX, g.kbTop, H - g.kbTop, t.line);
   std::vector<Key> keys;
   seekKeys(keys);
   for (auto& k : keys) {
@@ -1864,6 +1907,72 @@ void updateShema() {
   g_dirty = true;
 }
 
+void onButton(int id);
+
+// ---------------------------------------------------------------- Tab5 keyboard
+
+// Scroll the current screen by dy pixels (keyboard arrows and page keys).
+void keyScroll(int dy) {
+  float before = g_scroll.pos;
+  g_scroll.stop();
+  g_scroll.pos = constrain(g_scroll.pos + dy, 0.0f, (float)g_scroll.max());
+  if (g_scroll.pos == before) return;
+  g_scrolled = true;
+  if (g_screen == Screen::Reader) {
+    saveSoon();
+    g_userScrollMs = millis();
+  }
+}
+
+// Keys from the M5Stack Tab5 Keyboard. In Seek they type; elsewhere the arrows
+// and page keys scroll, Esc goes back, and in the reader Left/Right change the
+// chapter, Enter is Listen and / opens Seek.
+void handleKeys() {
+  if (!features::on(features::KEYBOARD)) return;
+  for (int k; (k = tab5kb::read()) != tab5kb::NONE;) {
+    g_lastTouchMs = millis();  // a key counts as a touch for dimming
+    if (g_dimmed) {
+      g_dimmed = false;
+      applyBrightness();
+      continue;  // the waking key does nothing else
+    }
+    int view = (g_screen == Screen::Seek ? seekResultsBottom() - seekResultsTop()
+                : g_screen == Screen::Reader ? H - 2 * BAR_H
+                                             : H - BAR_H);
+    int line = g_screen == Screen::Reader ? g_reader.lineHeight() * 2 : 120;
+    switch (k) {
+      case tab5kb::UP: keyScroll(-line); continue;
+      case tab5kb::DOWN: keyScroll(line); continue;
+      case tab5kb::PAGE_UP: keyScroll(-(view * 9 / 10)); continue;
+      case tab5kb::PAGE_DOWN: keyScroll(view * 9 / 10); continue;
+      case tab5kb::HOME: keyScroll(-(int)g_scroll.pos); continue;
+      case tab5kb::END: keyScroll(g_scroll.max()); continue;
+      default: break;
+    }
+    if (g_screen == Screen::Seek) {
+      if (k == tab5kb::ESC) onButton(BTN_BACK);
+      else if (k == tab5kb::ENTER) seekChar('\n');
+      else if (k == tab5kb::BACKSPACE || k == tab5kb::DEL) seekChar(8);
+      else if (k >= 32 && k < 127) seekChar(k);
+      continue;
+    }
+    if (g_screen == Screen::Reader) {
+      if (k == tab5kb::LEFT) stepChapter(-1);
+      else if (k == tab5kb::RIGHT) stepChapter(+1);
+      else if (k == ' ') keyScroll(H - 2 * BAR_H - g_reader.lineHeight());
+      else if (k == tab5kb::ENTER && features::on(features::SHEMA)) listen();
+      else if (k == '/' && features::on(features::SEEK)) openSeek();
+      else if (k == tab5kb::ESC) openBooks();
+      continue;
+    }
+    if (g_screen == Screen::Message) continue;
+    if (k == tab5kb::ESC || k == tab5kb::BACKSPACE) {
+      if (g_screen == Screen::Books) backToReader();
+      else onButton(BTN_BACK);
+    }
+  }
+}
+
 void onButton(int id) {
   switch (id) {
     case BTN_BOOKS: openBooks(); break;
@@ -1906,7 +2015,7 @@ void handleInput() {
   int bottom = g_screen == Screen::Reader ? H - BAR_H : H;
   if (g_screen == Screen::Seek) {  // only the results scroll
     top = seekResultsTop();
-    bottom = seekKeyboardTop();
+    bottom = seekResultsBottom();
   }
   if (g_scroll.update(tap, top, bottom)) {
     g_scrolled = true;
@@ -2013,6 +2122,7 @@ void setup() {
 
   fs::FS* sd = board::mountSD();
   applyBrightness();
+  tab5kb::begin();  // looks for the keyboard; cheap when it is not there
   if (!sd) {
     showMessage("No SD card found. Insert a FAT32 microSD card that has the rootword folder on it, then restart.");
     return;
@@ -2078,6 +2188,7 @@ void setup() {
 void loop() {
   M5.update();
   if (!updateDim()) handleInput();
+  handleKeys();
   if (g_dirty) {
     render();
     g_lastFrameMs = millis();

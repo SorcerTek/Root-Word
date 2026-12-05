@@ -3,6 +3,15 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.7.9
+
+- **Tab5 keyboard** (new switch, on by default): the M5Stack Tab5 Keyboard (A164) on Ext.Port1 works with Root Word. It can be plugged in or out at any time.
+  - Seek: type your words or a reference; Enter seeks, Backspace deletes, Esc goes back.
+  - Reader: Up and Down scroll, Page Up / Page Down (and Space) a screen at a time, Home and End go to the top and end of the chapter, Left and Right go to the previous and next chapter, Enter is Listen, / opens Seek, Esc opens the Books page.
+  - Other pages: the arrows and page keys scroll, Esc (or Backspace) goes back.
+  - A key wakes the screen when it has dimmed. The on-screen keyboard stays as it is.
+  - The About page shows whether the keyboard is found.
+
 ## 0.7.8
 
 - Fixed: the backspace key on the Seek keyboard (right of M) showed an empty box, because the fonts have no backspace symbol. It is now drawn: a left-pointing key shape with a cross.

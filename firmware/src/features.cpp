@@ -27,6 +27,9 @@ constexpr Info INFO[COUNT] = {
      "Dim the screen after 3 minutes without a touch (not while Shema reads). A touch wakes it.", true, -1},
     {BOOKMARKS, "f_bookmarks", "Bookmarks",
      "Press and hold a verse to bookmark it (or to remove its bookmark). Bookmarks is on the Books page.", true, -1},
+    {KEYBOARD, "f_kbd", "Tab5 keyboard",
+     "Type in Seek and move around with the M5Stack Tab5 Keyboard: arrows and page keys scroll, Esc goes back.",
+     true, -1},
 };
 
 // The table must list the features in the same order as the Id enum (0.7.3 and

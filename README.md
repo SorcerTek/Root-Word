@@ -32,6 +32,8 @@ Guides for using Root Word: [docs/](docs/README.md)
   next chapter by itself. **Lamplight** lights each word as it is read, in a colour you choose
   (Settings > Lamplight color). Voices
   are folders in `rootword/shema/` on the SD card; pick one in Settings > Voice
+- **M5Stack Tab5 Keyboard** support (typing in Seek, arrows and page keys to
+  scroll, Esc to go back)
 - **Settings**: every feature can be turned on or off; features that are off
   use no memory
 - Files go onto the SD card with a card reader (USB drive mode was removed

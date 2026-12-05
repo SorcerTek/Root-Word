@@ -82,10 +82,11 @@ void playAnimation(M5Canvas& c) {
 
   // Draw straight to the screen (no full-screen copy per frame).
   int y = (c.height() - g_frameH) / 2;
+  int x = c.width() > 720 ? (c.width() - 720) / 2 : 0;  // pictures are 720 wide; centred in landscape
   M5.Display.fillScreen(g_bg);
   uint32_t next = millis();
   for (auto& fr : frames) {
-    M5.Display.drawJpg(fr.data, fr.len, 0, y);
+    M5.Display.drawJpg(fr.data, fr.len, x, y);
     next += g_frameMs;
     bool skip = false;
     while ((int32_t)(next - millis()) > 0) {
@@ -105,7 +106,7 @@ void showLogo(M5Canvas& c, const char* status) {
   c.fillScreen(g_bg);
   size_t n = readFile(g_dir + "logo.jpg");
   int y = (c.height() - g_logoH) / 2;
-  if (n) c.drawJpg(g_buf, n, 0, y);
+  if (n) c.drawJpg(g_buf, n, c.width() > 720 ? (c.width() - 720) / 2 : 0, y);
   if (status) {
     c.setFont(rwfont::bold(22));
     c.setTextColor(0xC9A36Bu);

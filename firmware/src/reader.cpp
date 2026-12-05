@@ -114,8 +114,10 @@ void Reader::layout(M5Canvas& m, int width, int sizeIndex) {
 
   int px = rwfont::BODY_SIZES[sizeIndex_];
   lineH_ = px * 3 / 2;
-  left_ = width / 22;
-  right_ = width - width / 22;
+  // A column of at most COLUMN_MAX pixels, centred (lines stay readable in landscape).
+  int col = std::min(width, COLUMN_MAX), off = (width - col) / 2;
+  left_ = off + col / 22;
+  right_ = off + col - col / 22;
 
   int x = left_, y = px / 2 + inset_;
   bool lineEmpty = true;
@@ -252,7 +254,7 @@ void Reader::render(M5Canvas& c, const Theme& t, int top, int height, int scroll
     }
     if ((r.style & S_VNUM) && r.verse < marked_.size() && marked_[r.verse]) {
       // bookmark ribbon
-      int rx = 6, ry = sy + lineH_ / 10, rh = lineH_ * 2 / 3;  // in the left margin, on the number's line
+      int rx = std::max(6, left_ - 40), ry = sy + lineH_ / 10, rh = lineH_ * 2 / 3;  // in the left margin, on the number's line
       c.fillRect(rx, ry, 10, rh, t.red);
       c.fillTriangle(rx, ry + rh, rx + 10, ry + rh, rx + 5, ry + rh - 6, t.bg);
     }
