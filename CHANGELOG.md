@@ -3,6 +3,15 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.8.1
+
+- **Landscape mode**: Settings > Screen (under More): **Portrait**, **Landscape**, or **Auto** (landscape while the Tab5 keyboard is attached, portrait without it). Changing it restarts Root Word, which comes back to the same place without the startup animation. In Auto, plugging the keyboard in or out turns the screen the same way.
+- **Back to portrait**: keep a finger on the screen while Root Word starts, and it starts in portrait with the setting back on Portrait.
+- In landscape the text stays in a centred column (at most 900 pixels wide) so lines are easy to read; the book list has 8 columns and the chapter list 10; Settings, About and Wellspring pages keep the same column; Seek shows the results on the left and a smaller on-screen keyboard on the right.
+- Landscape scrolls as smoothly as portrait: the fast screen copy turns the rows by 90 degrees with the P4's picture processor on their way to the screen.
+- The About page shows the screen's orientation.
+- (0.8.0 was a test build: its landscape was upside down and scrolled slowly.)
+
 ## 0.7.9
 
 - **Tab5 keyboard** (new switch, on by default): the M5Stack Tab5 Keyboard (A164) on Ext.Port1 works with Root Word. It can be plugged in or out at any time.

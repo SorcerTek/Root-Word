@@ -32,6 +32,14 @@ void begin() {
   M5.Display.setBrightness(150);
 }
 
+void setLandscape(bool on) {
+  // begin() turned the screen a quarter clockwise from M5Stack's own landscape
+  // to make it tall; landscape turns it back (a quarter the other way, not on:
+  // that would be upside down).
+  bool wide = M5.Display.width() > M5.Display.height();
+  if (wide != on) M5.Display.setRotation((M5.Display.getRotation() + (on ? 3 : 1)) & 3);
+}
+
 fs::FS* mountSD() {
   // Fast path: 4-bit SDMMC.
   if (SD_MMC.setPins(SD_CLK, SD_CMD, SD_D0, SD_D1, SD_D2, SD_D3) &&

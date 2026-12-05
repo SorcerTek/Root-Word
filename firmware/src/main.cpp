@@ -203,6 +203,16 @@ int g_pickBook = 0;  // book shown in the chapter picker
 uint32_t g_saveAt = 0;  // when to write settings (0 = nothing pending)
 
 int W = 720, H = 1280;
+
+// Screen orientation (Settings > Screen): portrait, landscape, or landscape only
+// while the Tab5 keyboard is attached. Changing it restarts Root Word.
+const char* ORIENT_NAMES[] = {"Portrait", "Landscape", "Auto"};
+constexpr int ORIENT_COUNT = 3, ORIENT_AUTO = 2;
+int g_orient = 0;
+bool g_landscape = false;
+// Set just before a restart to turn the screen, so the startup animation is skipped.
+RTC_NOINIT_ATTR uint32_t g_quickBoot;
+constexpr uint32_t QUICK_BOOT = 0x52545354;
 constexpr int BAR_H = 110;
 
 std::vector<Button> g_buttons;
@@ -479,10 +489,9 @@ void openAbout() {
     snprintf(buf, sizeof(buf), "Wellspring is off, so its fonts are not loaded.");
   g_doc.para(buf, body, Doc::BODY, 8);
   g_doc.para(std::string("SD card: ") + board::sdMode() + ".", body, Doc::BODY, 8);
-  g_doc.para(std::string("Tab5 keyboard: ") +
-                 (!features::on(features::KEYBOARD) ? "switched off in Settings."
-                  : tab5kb::attached()              ? "attached."
-                                                    : "not found."),
+  g_doc.para(std::string("Screen: ") + (g_landscape ? "landscape" : "portrait") + " (setting: " +
+                 ORIENT_NAMES[g_orient] + "), " +
+                 (!screen::direct() ? "slow copy." : screen::hardware() ? "fast copy (picture processor)." : "fast copy (CPU)."),
              body, Doc::BODY, 8);
   g_doc.para(std::string("Tab5 keyboard: ") +
                  (!features::on(features::KEYBOARD) ? "switched off in Settings."
@@ -533,7 +542,7 @@ void openAbout() {
 constexpr int VOL_BTN = 84;  // size of the Volume row's − and + buttons
 
 struct SettingsRow {
-  enum Kind : uint8_t { SWITCH, VOICE, VOLUME, SLEEP, LAMPCOLOR, BRIGHT, ABOUT } kind;
+  enum Kind : uint8_t { SWITCH, VOICE, VOLUME, SLEEP, LAMPCOLOR, BRIGHT, ORIENT, ABOUT } kind;
   int8_t feature;
   int y, h;
 };
@@ -605,6 +614,8 @@ void layoutSettings() {
   y += 50;  // "More" heading
   g_rows.push_back({SettingsRow::BRIGHT, -1, y, 136});
   y += 136 + 14;
+  g_rows.push_back({SettingsRow::ORIENT, -1, y, 120});
+  y += 134;
   g_rows.push_back({SettingsRow::ABOUT, -1, y, 120});
   y += 134;
   g_settingsH = y + 30;
@@ -721,6 +732,14 @@ void drawSettings(const Theme& t, int scroll) {
       g_canvas.fillRoundRect(sx, sy, sw, sh, 8, lc.fill);
       g_canvas.setTextColor(lc.text);
       g_canvas.drawString("Light", sx + 18, sy + 8);
+    } else if (r.kind == SettingsRow::ORIENT) {
+      String title = String("Screen: ") + ORIENT_NAMES[g_orient];
+      g_canvas.drawString(title.c_str(), x + 20, ry + 18);
+      g_canvas.setFont(small);
+      g_canvas.setTextColor(t.heading);
+      g_canvas.drawString(g_orient == ORIENT_AUTO ? "Landscape while the Tab5 keyboard is attached. Tap to change."
+                                                  : "Tap to change. Root Word restarts to turn the screen.",
+                          x + 20, ry + 62);
     } else if (r.kind == SettingsRow::SLEEP) {
       String title = String("Sleep timer: ") + SLEEP_NAMES[g_sleep];
       g_canvas.drawString(title.c_str(), x + 20, ry + 18);
@@ -826,6 +845,42 @@ void nextVoice() {
 }
 
 // Settings: tap the Lamplight color row to go on to the next colour.
+// Restart Root Word to turn the screen (the place in the Bible is kept).
+void restartForScreen() {
+  saveNow();
+  rwlog::log("Root Word: restarting to turn the screen");
+  g_quickBoot = QUICK_BOOT;
+  delay(50);
+  ESP.restart();
+}
+
+bool wantLandscape() {
+  if (g_orient == 1) return true;
+  if (g_orient == ORIENT_AUTO) return features::on(features::KEYBOARD) && tab5kb::attached();
+  return false;
+}
+
+void nextOrient() {
+  g_orient = (g_orient + 1) % ORIENT_COUNT;
+  g_prefs.begin("rootword", false);
+  g_prefs.putUChar("orient", (uint8_t)g_orient);
+  g_prefs.end();
+  g_dirty = true;
+  if (wantLandscape() != g_landscape) restartForScreen();
+}
+
+// Auto: turn the screen when the keyboard is plugged in or out (once it has
+// stayed that way for a moment).
+void updateOrient() {
+  static uint32_t since = 0;
+  if (g_orient != ORIENT_AUTO || wantLandscape() == g_landscape) {
+    since = 0;
+    return;
+  }
+  if (!since) since = millis();
+  else if (millis() - since > 1500) restartForScreen();
+}
+
 void nextLampColor() {
   g_lampColor = (g_lampColor + 1) % LAMP_COLOR_COUNT;
   applyLampColor();
@@ -888,6 +943,7 @@ void settingsTap(int x, int y) {
     else if (r.kind == SettingsRow::BRIGHT) brightTap(x);
     else if (r.kind == SettingsRow::SLEEP) nextSleep();
     else if (r.kind == SettingsRow::LAMPCOLOR) nextLampColor();
+    else if (r.kind == SettingsRow::ORIENT) nextOrient();
     else openAbout();
     return;
   }
@@ -1033,16 +1089,24 @@ const uint16_t* rowSource(int y, void*) {
 }
 
 // Copy screen rows [y0, y1) to the screen.
+// Canvas rows [y0, y1) to the screen. In landscape they go through copyRows(),
+// which turns them with the picture processor.
+void presentCanvas(int y0, int y1) {
+  if (y0 >= y1) return;
+  if (screen::turned()) screen::copyRows((const uint16_t*)g_canvas.getBuffer(), H, y0, y1 - y0, y0);
+  else screen::present(y0, y1, rowSource, nullptr);
+}
+
 void present(int y0, int y1) {
   if (screen::direct()) {
     if (g_screen != Screen::Reader) {
-      screen::present(y0, y1, rowSource, nullptr);
+      presentCanvas(y0, y1);
       return;
     }
     // Reader: the bars come from the canvas, the text area from the ring, which
     // is copied as at most two blocks (before and after the ring wraps).
     int top = BAR_H, bottom = H - BAR_H, viewH = bottom - top;
-    if (y0 < top) screen::present(y0, std::min(y1, top), rowSource, nullptr);
+    if (y0 < top) presentCanvas(y0, std::min(y1, top));
     int a = std::max(y0, top), b = std::min(y1, bottom);
     const uint16_t* ring = (const uint16_t*)g_text.getBuffer();
     while (a < b) {
@@ -1051,7 +1115,7 @@ void present(int y0, int y1) {
       screen::copyRows(ring, viewH, r, n, a);
       a += n;
     }
-    if (y1 > bottom) screen::present(std::max(y0, bottom), y1, rowSource, nullptr);
+    if (y1 > bottom) presentCanvas(std::max(y0, bottom), y1);
     return;
   }
   // Fallback: assemble the rows in the canvas and let M5GFX copy them.
@@ -2090,6 +2154,38 @@ void handleInput() {
 
 void setup() {
   board::begin();
+  // The screen's orientation must be known before anything is drawn.
+  features::load();
+  {
+    Preferences p;
+    p.begin("rootword", true);
+    g_orient = p.getUChar("orient", 0);
+    p.end();
+    if (g_orient >= ORIENT_COUNT) g_orient = 0;
+  }
+  // A finger on the screen while Root Word starts means portrait, and sets the
+  // setting back to Portrait (a way out if landscape is ever hard to use).
+  if (g_orient != 0) {
+    bool held = false;
+    for (int i = 0; i < 6 && !held; i++) {
+      M5.update();
+      held = M5.Touch.getCount() > 0;
+      delay(30);
+    }
+    if (held) {
+      g_orient = 0;
+      Preferences p;
+      p.begin("rootword", false);
+      p.putUChar("orient", 0);
+      p.end();
+    }
+  }
+  tab5kb::begin();  // looks for the keyboard; cheap when it is not there
+  if (g_orient == ORIENT_AUTO && features::on(features::KEYBOARD)) tab5kb::waitFor(800);
+  g_landscape = wantLandscape();
+  board::setLandscape(g_landscape);
+  bool quickBoot = g_quickBoot == QUICK_BOOT;
+  g_quickBoot = 0;
   bool synced = vsync::begin();
   bool fastCopy = screen::begin();
   W = M5.Display.width();
@@ -2122,13 +2218,12 @@ void setup() {
 
   fs::FS* sd = board::mountSD();
   applyBrightness();
-  tab5kb::begin();  // looks for the keyboard; cheap when it is not there
   if (!sd) {
     showMessage("No SD card found. Insert a FAT32 microSD card that has the rootword folder on it, then restart.");
     return;
   }
   // Boot animation (rootword/boot on the SD card). A tap skips it.
-  bool haveBoot = features::on(features::BOOT_ANIMATION) && bootscreen::begin(*sd, "/rootword");
+  bool haveBoot = !quickBoot && features::on(features::BOOT_ANIMATION) && bootscreen::begin(*sd, "/rootword");
   if (haveBoot) bootscreen::playAnimation(g_canvas);
 
   if (!g_pack.open(*sd)) {
@@ -2189,6 +2284,7 @@ void loop() {
   M5.update();
   if (!updateDim()) handleInput();
   handleKeys();
+  updateOrient();
   if (g_dirty) {
     render();
     g_lastFrameMs = millis();

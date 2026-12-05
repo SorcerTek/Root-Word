@@ -15,6 +15,8 @@ namespace screen {
 // (then present() falls back to M5GFX).
 bool begin();
 bool direct();
+// True in landscape: rows are turned by 90 degrees on the way to the frame buffer.
+bool turned();
 // Panel rotation as the frame buffer sees it (for the log).
 int rotation();
 

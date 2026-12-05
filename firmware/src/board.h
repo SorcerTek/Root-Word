@@ -13,6 +13,9 @@ namespace board {
 // Start display, touch and power. The display ends up in portrait orientation.
 void begin();
 
+// Turn the screen: landscape (wide) or portrait (tall). Call before drawing.
+void setLandscape(bool on);
+
 // Mount the SD card. Returns nullptr if no card could be mounted.
 fs::FS* mountSD();
 
