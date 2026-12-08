@@ -77,14 +77,14 @@ There are six voices, three men and three women. Choose one in Settings > Voice:
 
 | Voice | What it sounds like |
 | --- | --- |
-| King James Audio | A man reading the King James Bible (recording by AudioTreasure.com) |
+| Bella | A young American woman, clear and gentle |
 | George | A deep, warm British man |
 | Lewis | A warm British man |
-| Bella | A young American woman, clear and gentle |
-| Nevaeh | A young American woman, warm and soft |
 | Ruby | A young Scottish woman, soft and clear |
+| Nevaeh | A young American woman, warm and soft (coming soon) |
+| Danny | An Irish man, warm and unhurried (coming soon) |
 
-Each voice is a folder in `rootword/shema` on the SD card. Copy over only the voices you want.
+Each voice is a folder in `rootword/shema` on the SD card. They are downloaded from the release as an Old Testament zip and a New Testament zip; copy over only the voices you want. Every voice has word timings for Lamplight.
 
 ## Daily Bread
 

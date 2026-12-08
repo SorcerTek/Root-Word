@@ -1,55 +1,102 @@
 # Root Word
 
-Offline King James Bible study firmware for the **M5Stack Tab5** (ESP32-P4).
-Read the KJV with Strong's numbers and look up the Greek and Hebrew words
-behind the English, all from a microSD card, with no internet connection.
+**Offline King James Bible study for the M5Stack Tab5.**
+
+Root Word is free firmware that turns an M5Stack Tab5 (ESP32-P4) into a quiet,
+always-ready study Bible. Everything lives on a microSD card, with no internet,
+no accounts and no ads. It is made to help people read the Word of God closely
+and reach a deeper understanding of it: the King James text, the Greek and
+Hebrew words behind it, the Bible read aloud, your own notes, and guides to
+good ways of studying.
 
 ![Root Word logo](art/boot/Root%20Word%20Boot_Logo.jpeg)
 
-Guides for using Root Word: [docs/](docs/README.md)
+**Current version: 0.9.1.** Download it from the
+[Releases page](https://github.com/SorcerTek/Root-Word/releases).
+Guides for using Root Word are in [docs/](docs/README.md).
 
 ## Features
 
-- King James Version (1769) with smooth, anti-aliased Gentium Plus text
-- Verse numbers in a left-margin column, one verse per line, like a printed Bible
-- Words of Jesus in red, translators' added words in italics, Psalm titles
-- Six text sizes and a night mode
-- Remembers where you stopped reading
-- Animated boot screen
+- **The reader**: the King James Version (1769) in smooth Gentium Plus type,
+  verse numbers in the margin like a printed Bible, the words of Jesus in red,
+  the translators' added words in italics, Psalm titles, six text sizes, and a
+  night mode. Root Word remembers where you stopped reading.
 - **Wellspring**: tap any word to see the Greek (Textus Receptus) or Hebrew
-  (Leningrad Codex) word behind it, with transliteration, meaning in that verse,
-  grammar and its Strong's dictionary entry. Hebrew is shown with vowel points.
-- **Daily Bread**: a verse drawn at random each time Root Word starts, on a
-  coloured card above the chapter; tap it to open that verse. The verses come
-  from `rootword/dailybread.txt` (382 hand-picked, editable), or from the whole
-  Bible (Settings > Any verse in the Bible). Optional: a small picture beside
-  the card's title, from `rootword/dailybread.png` (PNG, up to 96 px tall)
+  (Leningrad Codex, with vowel points) word behind it, how to say it, what it
+  means in that verse, its grammar in plain words, and its Strong's entry.
+- **Shema**: the chapter read aloud through the Tab5's speaker, going on to the
+  next chapter by itself, with volume and a sleep timer. **Lamplight** lights
+  each word as it is spoken, in a colour you choose.
+- **Daily Bread**: a verse to think on each time Root Word starts, from 382
+  hand-picked verses (an editable list) or from the whole Bible.
 - **Seek**: find a passage from what you remember of it, in your own words
-  (Seek on the Books page). Needs `rootword/seek/` (build it with
-  `tools/make_seek_index.py`). **Go to a verse**: type a reference such as
-  `John 3:16`, `1 Cor 13` or `Ps 23:1-3` in Seek to open it straight away
-- **Shema**: the chapter read aloud (Listen in the bottom bar), going on to the
-  next chapter by itself. **Lamplight** lights each word as it is read, in a colour you choose
-  (Settings > Lamplight color). Voices
-  are folders in `rootword/shema/` on the SD card; pick one in Settings > Voice
-  (six voices: King James Audio, George, Lewis, Bella, Nevaeh, Ruby)
+  ("the man swallowed by a fish"), or type a reference such as `John 3:16`,
+  `1 Cor 13` or `Ps 23:1-3` to jump straight there.
 - **Press and hold a verse**: its reference in large type with how to say it
-  aloud, and **Bookmark** (red ribbon), **Notes** (blue ribbon; tap it to read
-  the note; kept in `rootword/notes.txt`) and **Highlights** (four colours,
-  `rootword/highlights.txt`)
-- **Study** (on the Books page): guides to ways of studying the Bible (SOAP,
-  observe/interpret/apply, word study, and more) from `rootword/study/`, each
-  with a passage to try and a note to start; **Chapter and Verse** practice
-  (find a verse's book, chapter and verse) and **Books in Order**
-- **Landscape** (Settings > Screen: Portrait, Landscape, or Auto with the
-  Tab5 keyboard) and the **M5Stack Tab5 Keyboard** (typing in Seek, arrows and
-  page keys to scroll, Esc to go back)
-- **Settings**: every feature can be turned on or off; features that are off
-  use no memory
-- Files go onto the SD card with a card reader (USB drive mode was removed
-  in 0.7.6)
+  aloud ("John, chapter 3, verse 16"), and:
+  - **Bookmarks** (red ribbon)
+  - **Notes** (blue ribbon; write with the on-screen keyboard or the Tab5 Keyboard)
+  - **Highlights** in yellow, green, blue or pink
+- **Study** (on the Books page):
+  - **Chapter and Verse** practice: find a verse's book, chapter and verse, with gentle hints
+  - **Books in Order**: learn the order of the 66 books and their groups
+  - eight **Ways to Study** guides (SOAP, Observe/Interpret/Apply, Word Study,
+    Scripture with Scripture and more), each with a passage to try and a note
+    to start with the method's headings
+- **Comfort**: brightness, dim when idle, a battery gauge, **landscape**
+  (Portrait, Landscape, or Auto with the keyboard) and the **M5Stack Tab5
+  Keyboard** (typing, arrows and page keys, Esc to go back).
+- **Your choice**: every feature can be switched off in Settings, and a
+  feature that is off uses no memory.
+- Your bookmarks, notes and highlights are plain text files on the card that
+  you can read, back up or edit on a computer.
 
-## Layout
+## Hardware
+
+- **M5Stack Tab5** (ESP32-P4). Use the `m5stack-tab5` build, which is the one on
+  the Releases page.
+- A **microSD card** formatted as **FAT32**, and a card reader for your computer.
+  The Bible and word data take about 40 MB; each Shema voice is about 2 GB.
+- Optional: the **M5Stack Tab5 Keyboard**.
+
+## Install
+
+Root Word is installed with **M5 Launcher** from the SD card.
+
+> **Never flash Root Word over USB from a computer.** That would overwrite
+> M5 Launcher. Files go onto the card with a card reader.
+
+1. Download `rootword-sdcard-v0.9.1.zip` from the release, unzip it, and copy
+   the `rootword` folder to the top of the FAT32 card.
+2. Copy `RootWord-m5stack-tab5-v0.9.1.bin` into the card's `downloads` folder.
+3. Eject the card, put it in the Tab5, open M5 Launcher and install Root Word.
+
+To update, copy the new `.bin` into `downloads` (and any new card files the
+release notes mention) and install it the same way. Your place, settings,
+bookmarks, notes and highlights are kept. See
+[Installing](docs/Installing.md) and [SD Card Setup](docs/SD-Card-Setup.md).
+
+## Voices
+
+Shema voices are separate downloads on the release, each as an Old Testament
+zip and a New Testament zip. Unzip them and copy the `rootword` folder onto the
+card; it merges into `rootword/shema/`. Take only the voices you want, and pick
+one in Settings > Voice.
+
+| Voice | What it sounds like | Made with |
+| --- | --- | --- |
+| Bella | a young American woman, clear and gentle | Kokoro-82M (Apache 2.0) |
+| George | a deep, warm British man | Kokoro-82M (Apache 2.0) |
+| Lewis | a warm British man | Kokoro-82M (Apache 2.0) |
+| Ruby | a young Scottish woman, soft and clear | Piper, VCTK (CC BY 4.0) |
+| Nevaeh | a young American woman, warm and soft (coming soon) | Kokoro-82M (Apache 2.0) |
+| Danny | an Irish man, warm and unhurried (coming soon) | Piper, VCTK (CC BY 4.0) |
+
+Every voice has word timings for Lamplight.
+
+## Build from source
+
+### Layout
 
 | Folder | What's in it |
 | --- | --- |
@@ -57,7 +104,7 @@ Guides for using Root Word: [docs/](docs/README.md)
 | `tools/` | Python scripts that build the SD card data, fonts and boot screen |
 | `art/boot/` | Original boot animation, logo and storyboard |
 
-## Build the firmware
+### Build the firmware
 
 ```bash
 cd firmware
@@ -67,10 +114,10 @@ pio run -e m5stack-tab5
 The image is copied to `firmware/dist/RootWord-m5stack-tab5.bin` (and a copy
 named with the version). Install it with M5 Launcher from the SD card.
 
-Early Tab5 units have a pre-3.0 ESP32-P4 chip and use `m5stack-tab5`. If that
-build will not start, use `m5stack-tab5-rev3`.
+The Tab5's ESP32-P4 uses `m5stack-tab5`. A `m5stack-tab5-rev3` build is also
+defined for boards with a revision 3 chip, if the normal build will not start.
 
-## Build the SD card
+### Build the SD card
 
 ```bash
 python tools/build_datapack.py --out sdcard
@@ -80,10 +127,12 @@ python tools/make_boot_assets.py art/boot --out sdcard
 ```
 
 Copy `sdcard/rootword/` to the root of a FAT32 microSD card, and
-`sdcard-extra/dailybread.txt` into its `rootword/` folder. The data format is
+`sdcard-extra/dailybread.txt` and `sdcard-extra/study/` into its `rootword/`
+folder. Seek's index is built with `tools/make_seek_index.py`, and Shema voices
+with `tools/render_shema_voice.py` and `tools/make_shema_timings.py`. The data format is
 described in [tools/FORMAT.md](tools/FORMAT.md).
 
-## Version
+### Version
 
 The version is set once, as `custom_version` in `firmware/platformio.ini`.
 See [CHANGELOG.md](CHANGELOG.md).
@@ -93,11 +142,10 @@ See [CHANGELOG.md](CHANGELOG.md).
 Bible text and word data come from the CrossWire Bible Society (KJV), STEPBible
 by Tyndale House (Greek and Hebrew tagging, CC BY 4.0) and Open Scriptures
 (Strong's dictionaries, CC BY-SA). Full credits are written to `LICENSES.txt`
-in the SD card data. Fonts: Gentium Plus and Noto Serif Hebrew, SIL Open Font License.
-Shema: MP3 decoding by minimp3 (CC0). KJV audio recording by AudioTreasure.com
-(www.audiotreasure.com); the notice at the end of some chapters is kept as it is.
-Voices Bella, George, Lewis and Nevaeh: Kokoro-82M by hexgrad (Apache 2.0). Voice Ruby:
-Piper en_GB-vctk-medium p265, CSTR VCTK Corpus, University of Edinburgh (CC BY 4.0).
+in the SD card data, and in [docs/Credits.md](docs/Credits.md). Fonts: Gentium Plus and Noto Serif Hebrew, SIL Open Font License.
+Shema: MP3 decoding by minimp3 (CC0). Voices Bella, George, Lewis and Nevaeh:
+Kokoro-82M by hexgrad (Apache 2.0). Voices Ruby and Danny: Piper en_GB-vctk-medium
+(speakers p265 and p298), CSTR VCTK Corpus, University of Edinburgh (CC BY 4.0).
 Seek: Nave's Topical Bible, R. A. Torrey's New Topical Textbook and the Treasury of
 Scripture Knowledge (public domain, CrossWire SWORD modules); word meanings from model2vec
 potion-retrieval-32M (MIT licence, Minish Lab). See `seek/LICENSES.txt` in the Seek index.

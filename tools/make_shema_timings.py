@@ -15,7 +15,7 @@ verses out of line.
 
 Model: torchaudio's MMS_FA (Meta's MMS forced-alignment model, CPU is fine).
 
-    python make_shema_timings.py --voice C:\\rootword-work\\audio\\kjv-audiotreasure
+    python make_shema_timings.py --voice C:\\rootword-work\\render\\vctk-ruby
         --data C:\\rootword-work\\data [--only 1:1,19:23,43:1] [--ffmpeg PATH]
 
 --data holds kjv.txt, books.tsv, chapters.bin and headings.txt from the data

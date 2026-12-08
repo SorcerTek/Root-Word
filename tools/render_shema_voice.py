@@ -70,6 +70,12 @@ VOICES = {
                  name="Ruby", about="A young Scottish woman from Ross, soft and clear (Piper).",
                  credit="Voice: Piper en_GB-vctk-medium p265; CSTR VCTK Corpus, University of "
                         "Edinburgh (CC BY 4.0)."),
+    # Marvin's pick: speed 0.9 (length 1.11) and one semitone deeper, formant preserved.
+    "danny": dict(folder="vctk-danny", engine="piper", speaker="p298", length_scale=1.11,
+                  filt="rubberband=pitch=0.943874:formant=preserved:pitchq=quality",
+                  name="Danny", about="An Irish man, warm and unhurried (VCTK).",
+                  credit="Voice: Piper en_GB-vctk-medium p298; CSTR VCTK Corpus, University of "
+                         "Edinburgh (CC BY 4.0)."),
 }
 
 MODELS = Path(__file__).parent / "models" / "piper"

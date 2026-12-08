@@ -54,4 +54,4 @@ Matthew 11:28-30
 Philippians 4:6-7
 ```
 
-If `dailybread.txt` is missing or has no verses Root Word can read, no card is shown at startup and Root Word opens straight at your chapter. Copy the file back (it is on the [0.5.0 release](https://github.com/SorcerTek/Root-Word/releases/tag/v0.5.0)), or turn on **Any verse in the Bible**.
+If `dailybread.txt` is missing or has no verses Root Word can read, no card is shown at startup and Root Word opens straight at your chapter. Copy the file back (it is in the SD card zip on the [Releases page](https://github.com/SorcerTek/Root-Word/releases)), or turn on **Any verse in the Bible**.

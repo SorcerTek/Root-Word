@@ -6,7 +6,7 @@ Root Word lets you read the King James Version (1769) in clear, smooth type, and
 
 Each time Root Word starts it also offers you a verse to think on, called **Daily Bread**. **Shema** reads the Bible aloud in your choice of six voices while **Lamplight** lights each word. You can bookmark, highlight and write notes on any verse, and the **Study** page has guides to ways of studying the Bible and practice in finding any verse by book, chapter and verse.
 
-The current version is **0.9.0 – Notes and Study**. You can download it from the [Releases page](https://github.com/SorcerTek/Root-Word/releases).
+The current version is **0.9.1 – Notes and Study**. You can download it from the [Releases page](https://github.com/SorcerTek/Root-Word/releases).
 
 ## Where to start
 
@@ -18,7 +18,7 @@ The current version is **0.9.0 – Notes and Study**. You can download it from t
 
 ## Reading aloud
 
-Shema, the Bible read aloud, is part of Root Word. The voices are copied to the SD card with a card reader; see [SD Card Setup](SD-Card-Setup.md).
+Shema, the Bible read aloud, is part of Root Word. The voices are separate downloads on the release (an Old Testament zip and a New Testament zip for each voice), copied to the SD card with a card reader; see [SD Card Setup](SD-Card-Setup.md) and the voice list in [Features](Features.md#shema-the-bible-read-aloud).
 
 ## Pages
 
