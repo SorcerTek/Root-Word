@@ -145,6 +145,7 @@ void Reader::layout(M5Canvas& m, int width, int sizeIndex) {
   // Verse number column: wide enough for "176" (Psalm 119), plus a gap.
   int gap = space;
   int textLeft = left_ + widthOf(m, vnum, "888", 3) + gap;
+  textLeft_ = textLeft;
   // Smaller numbers sit on the text baseline instead of floating at the top.
   int vnumDrop = (px - rwfont::verseNumberSize(sizeIndex_)) * 7 / 10;
 
@@ -253,11 +254,18 @@ void Reader::render(M5Canvas& c, const Theme& t, int top, int height, int scroll
       current = f;
     }
     if ((r.style & S_VNUM) && r.verse < marked_.size() && marked_[r.verse]) {
-      // bookmark ribbon
-      int rx = std::max(6, left_ - 40), ry = sy + lineH_ / 10, rh = lineH_ * 2 / 3;  // in the left margin, on the number's line
-      c.fillRect(rx, ry, 10, rh, t.red);
-      c.fillTriangle(rx, ry + rh, rx + 10, ry + rh, rx + 5, ry + rh - 6, t.bg);
+      // Ribbons in the left margin, on the number's line: the bookmark (red) in
+      // the first place, a note (blue) in the second.
+      int rx = std::max(6, left_ - 40), ry = sy + lineH_ / 10, rh = lineH_ * 2 / 3;
+      for (int k = 0; k < 2; k++) {
+        if (!(marked_[r.verse] & (k ? MARK_NOTE : MARK_BOOKMARK))) continue;
+        int x0 = rx + k * 13;
+        c.fillRect(x0, ry, 10, rh, k ? noteColor_ : t.red);
+        c.fillTriangle(x0, ry + rh, x0 + 10, ry + rh, x0 + 5, ry + rh - 6, t.bg);
+      }
     }
+    if (r.word != NO_WORD && r.verse < hl_.size() && hl_[r.verse])  // highlighter behind the word and the space after it
+      c.fillRect(r.x - space_ / 2, sy - lineH_ / 12, r.w + space_ + 1, lineH_ * 11 / 12, hl_[r.verse]);
     bool lit = r.verse == hiVerse_ && r.word == hiWord_ && r.word != NO_WORD;
     if (lit) c.fillRoundRect(r.x - space_ / 3, sy - lineH_ / 8, r.w + 2 * (space_ / 3), lineH_ * 9 / 10, 8, hiFill_);
     uint32_t col = t.text;
@@ -266,12 +274,21 @@ void Reader::render(M5Canvas& c, const Theme& t, int top, int height, int scroll
     else if (r.style & S_HEADING) col = t.heading;
     else if ((r.style & S_RED) && redLetters_) col = t.red;
     else if (r.style & S_ITALIC) col = t.italic;
+    if (!lit && hlInk_ && r.word != NO_WORD && r.verse < hl_.size() && hl_[r.verse])
+      col = ((r.style & S_RED) && redLetters_) ? hlRed_ : (r.style & S_ITALIC) ? hlItalic_ : hlInk_;
     c.setTextColor(col);
     memcpy(buf, text_.data() + r.off, r.len);
     buf[r.len] = 0;
     c.drawString(buf, r.x, sy);
   }
   c.clearClipRect();
+}
+
+std::vector<int> Reader::numbersOnLine(int y) const {
+  std::vector<int> out;
+  for (const Run& r : runs_)
+    if ((r.style & S_VNUM) && y >= r.y - lineH_ / 4 && y < r.y + lineH_) out.push_back(r.verse);
+  return out;
 }
 
 int Reader::verseAt(int y) const {

@@ -3,6 +3,23 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 0.9.1
+
+- Highlight colours: by day a little stronger (less pastel); at night true to their names (gold yellow, medium green, lighter blue, rose pink, instead of olive, hunter green, dark blue and violet), and the text on a highlighted verse turns dark at night, like ink under a real highlighter.
+
+## 0.9.0
+
+- **Press and hold a verse** now opens the verse page instead of bookmarking straight away. It shows the reference in large type ("John 3:16") with how to say it aloud ("John, chapter 3, verse 16"), the verse, and: **Bookmark** (first and largest), **Write a note**, **Highlight** and **Close**.
+- **Notes** (new switch, on by default): write a note on any verse with the on-screen keyboard (Shift for capitals and punctuation, Return for a new line, tap to move the cursor) or the Tab5 Keyboard (arrows move the cursor). A verse with a note gets a **blue ribbon** (bookmarks stay red); tap the ribbon or the verse number to read the note. **Notes** on the Books page lists them in Bible order. Kept in `rootword/notes.txt`, plain text that can be read and edited on a computer.
+- **Highlights** (new switch): colour a verse yellow, green, blue or pink, with soft colours by day and by night. Kept in `rootword/highlights.txt`.
+- **Study** (new switch, on the Books page):
+  - **Chapter and Verse** practice: a verse is shown; find its book, chapter and verse from four choices each, with gentle hints, then see how to say the reference and open it. Uses your bookmarks, notes and highlights and the Daily Bread verses.
+  - **Books in Order** practice: which book comes next? Learn the order of the books and the groups they belong to.
+  - **Ways to study**: eight guides from `rootword/study/` on the card (Chapter and Verse, SOAP, Observe/Interpret/Apply, Read a Whole Book, Word Study, Scripture with Scripture, Listen and Follow, Hide It in Your Heart). Each has a passage to **Read** and **Start a note** with the method's headings. The guides are plain text and can be changed or added to.
+- The Books page has a bottom bar with **Seek**, **Bookmarks**, **Notes** and **Study** (whichever are switched on); **Settings** stays at the top right.
+- New Shema voices: **Lewis** and **Ruby** (on the card now) and **Nevaeh** (still rendering), for six in all (three men, three women). No firmware change was needed: voices are found from the card's folders.
+- Docs: Features, SD Card Setup and Credits updated for Shema, the voices, notes, highlights and Study.
+
 ## 0.8.1
 
 - **Landscape mode**: Settings > Screen (under More): **Portrait**, **Landscape**, or **Auto** (landscape while the Tab5 keyboard is attached, portrait without it). Changing it restarts Root Word, which comes back to the same place without the startup animation. In Auto, plugging the keyboard in or out turns the screen the same way.

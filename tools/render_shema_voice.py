@@ -17,6 +17,12 @@ Voices (the settings of the samples Marvin picked, from render_round2.py):
     bella    Kokoro af_bella, speed 0.9
     george   Kokoro bm_george + bm_lewis blend, speed 0.85, pitched down
              1.75 semitones + warmth EQ ("george+lewis-deep")
+    lewis    Kokoro bm_george on its own, speed 0.85
+    nevaeh   Kokoro af_heart, speed 0.9 ("young-us-kokoro-af_heart")
+    ruby     Piper en_GB-vctk-medium, VCTK speaker p265 (Scottish woman, Ross),
+             length scale 1.12. Piper gives no word times, so Ruby's chapters
+             get only the .mp3 here; make_shema_timings.py adds the .tim
+             afterwards by forced alignment.
 
     python render_shema_voice.py --voice bella --out C:\\rootword-work\\render
         --data C:\\rootword-work\\data [--only 1:1,19:23,43:1] [--ffmpeg PATH]
@@ -54,7 +60,19 @@ VOICES = {
     "george": dict(folder="kokoro-george", voices=["bm_george", "bm_lewis"], speed=0.85, filt=DEEP,
                    name="George", about="A deep, warm British man (Kokoro).",
                    credit="Voice: Kokoro-82M bm_george + bm_lewis (Apache 2.0), hexgrad."),
+    "lewis": dict(folder="kokoro-lewis", voices=["bm_george"], speed=0.85, filt=None,
+                  name="Lewis", about="A warm British man (Kokoro).",
+                  credit="Voice: Kokoro-82M bm_george (Apache 2.0), hexgrad."),
+    "nevaeh": dict(folder="kokoro-nevaeh", voices=["af_heart"], speed=0.9, filt=None,
+                  name="Nevaeh", about="A young American woman, warm and soft (Kokoro).",
+                  credit="Voice: Kokoro-82M af_heart (Apache 2.0), hexgrad."),
+    "ruby": dict(folder="vctk-ruby", engine="piper", speaker="p265", length_scale=1.12, filt=None,
+                 name="Ruby", about="A young Scottish woman from Ross, soft and clear (Piper).",
+                 credit="Voice: Piper en_GB-vctk-medium p265; CSTR VCTK Corpus, University of "
+                        "Edinburgh (CC BY 4.0)."),
 }
+
+MODELS = Path(__file__).parent / "models" / "piper"
 
 
 def speakable(t: str) -> str:
@@ -85,7 +103,30 @@ def load_pack(data: Path):
     return verses, first, books, titles
 
 
+def resample(a, sr):
+    if sr == SR:
+        return a.astype(np.float32)
+    x = np.linspace(0, len(a), int(len(a) * SR / sr), endpoint=False)
+    return np.interp(x, np.arange(len(a)), a).astype(np.float32)
+
+
+def make_piper(cfg):
+    import json
+    from piper import PiperVoice, SynthesisConfig
+    model = MODELS / "en_GB-vctk-medium.onnx"
+    voice = PiperVoice.load(str(model))
+    ids = json.loads(model.with_suffix(".onnx.json").read_text(encoding="utf-8"))["speaker_id_map"]
+    syn = SynthesisConfig(speaker_id=ids[cfg["speaker"]], length_scale=cfg["length_scale"])
+
+    def synth(text):
+        chunks = [resample(c.audio_float_array, c.sample_rate) for c in voice.synthesize(text, syn_config=syn)]
+        return (np.concatenate(chunks) if chunks else np.zeros(0, np.float32)), []
+    return synth
+
+
 def make_synth(cfg):
+    if cfg.get("engine") == "piper":
+        return make_piper(cfg)
     import torch
     from kokoro import KPipeline
     lang = cfg["voices"][0][0]
@@ -144,6 +185,7 @@ def main():
         b, c = s.split(":")
         want.add((int(b) - 1, int(c)))
 
+    piper = cfg.get("engine") == "piper"
     synth = make_synth(cfg)
     synth("Warm up.")
     done, audio_s, t0 = 0, 0.0, time.time()
@@ -154,7 +196,7 @@ def main():
                 continue
             d = root / f"{bi + 1:02d}"
             mp3, tim = d / f"{c:03d}.mp3", d / f"{c:03d}.tim"
-            if mp3.exists() and tim.exists():
+            if mp3.exists() and (tim.exists() or piper):
                 continue
             ch = fc + c - 1
             v0, v1 = first[ch], first[ch + 1]
@@ -163,6 +205,7 @@ def main():
                 parts = [silence(LEAD)]
                 pos = LEAD
                 records = []
+                d.mkdir(parents=True, exist_ok=True)
                 for vi in range(v0, v1):
                     if vi in titles:  # Psalm title, or the Hebrew letter in Psalm 119
                         ta, _ = synth(speakable(titles[vi]))
@@ -171,10 +214,11 @@ def main():
                     words = verses[vi].split(" ")
                     va, toks = synth(speakable(verses[vi]))
                     vstart, vend = pos, pos + len(va) / SR
-                    times = sh.match_words(words, [(t, pos + s) for t, s in toks])
-                    times = sh.fill_gaps(times, vstart, vend)
-                    for wi, tt in enumerate(times):
-                        records.append((vi - v0, wi, int(round(tt * 1000))))
+                    if not piper:
+                        times = sh.match_words(words, [(t, pos + s) for t, s in toks])
+                        times = sh.fill_gaps(times, vstart, vend)
+                        for wi, tt in enumerate(times):
+                            records.append((vi - v0, wi, int(round(tt * 1000))))
                     parts += [va, silence(VERSE_GAP)]
                     pos = vend + VERSE_GAP
                 # times never go backwards
@@ -185,14 +229,16 @@ def main():
                 sf.write(wav, np.concatenate(parts), SR, subtype="PCM_16")
                 part = mp3.with_suffix(".mp3.part")
                 sh.write_mp3(part, wav, filt=cfg["filt"], ffmpeg=a.ffmpeg)
-                sh.write_tim(tim.with_suffix(".tim.part"), records)
+                if not piper:
+                    sh.write_tim(tim.with_suffix(".tim.part"), records)
                 part.replace(mp3)
-                tim.with_suffix(".tim.part").replace(tim)
+                if not piper:
+                    tim.with_suffix(".tim.part").replace(tim)
                 wav.unlink()
                 secs = pos
                 audio_s += secs
                 done += 1
-                say(f"{name} {c}: {v1 - v0} verses, {len(records)} words, audio {secs:.0f} s, "
+                say(f"{name} {c}: {v1 - v0} verses, {len(records)} word times, audio {secs:.0f} s, "
                     f"took {time.time() - ts:.1f} s")
             except Exception as e:  # keep going; it is tried again next run
                 say(f"{name} {c}: FAILED {e!r}")

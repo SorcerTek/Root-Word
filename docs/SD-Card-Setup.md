@@ -19,6 +19,10 @@ Everything Root Word reads sits in one folder named `rootword` at the **top leve
 | Startup art | the `boot` folder | The startup animation frames and the logo |
 | Credits | `LICENSES.txt` | The credits shown on the About page |
 | Daily Bread | `dailybread.txt` | The verses Daily Bread draws from (see below) |
+| Study | the `study` folder | The Ways to Study guides on the Study page (plain text, editable) |
+| Seek | the `seek` folder | The index Seek searches |
+| Shema | the `shema` folder | One folder per voice (`kjv-audiotreasure`, `kokoro-george`, `kokoro-lewis`, `kokoro-bella`, `kokoro-nevaeh`, `vctk-ruby`); copy only the voices you want. Each voice is about 2 GB |
+| Your own | `bookmarks.txt`, `notes.txt`, `highlights.txt` | Written by Root Word as you bookmark, write notes and highlight. Plain text: you can read them, back them up or edit them on a computer |
 
 ### Fonts
 

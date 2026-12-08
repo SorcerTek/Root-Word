@@ -32,6 +32,15 @@ Guides for using Root Word: [docs/](docs/README.md)
   next chapter by itself. **Lamplight** lights each word as it is read, in a colour you choose
   (Settings > Lamplight color). Voices
   are folders in `rootword/shema/` on the SD card; pick one in Settings > Voice
+  (six voices: King James Audio, George, Lewis, Bella, Nevaeh, Ruby)
+- **Press and hold a verse**: its reference in large type with how to say it
+  aloud, and **Bookmark** (red ribbon), **Notes** (blue ribbon; tap it to read
+  the note; kept in `rootword/notes.txt`) and **Highlights** (four colours,
+  `rootword/highlights.txt`)
+- **Study** (on the Books page): guides to ways of studying the Bible (SOAP,
+  observe/interpret/apply, word study, and more) from `rootword/study/`, each
+  with a passage to try and a note to start; **Chapter and Verse** practice
+  (find a verse's book, chapter and verse) and **Books in Order**
 - **Landscape** (Settings > Screen: Portrait, Landscape, or Auto with the
   Tab5 keyboard) and the **M5Stack Tab5 Keyboard** (typing in Seek, arrows and
   page keys to scroll, Esc to go back)
@@ -87,6 +96,8 @@ by Tyndale House (Greek and Hebrew tagging, CC BY 4.0) and Open Scriptures
 in the SD card data. Fonts: Gentium Plus and Noto Serif Hebrew, SIL Open Font License.
 Shema: MP3 decoding by minimp3 (CC0). KJV audio recording by AudioTreasure.com
 (www.audiotreasure.com); the notice at the end of some chapters is kept as it is.
+Voices Bella, George, Lewis and Nevaeh: Kokoro-82M by hexgrad (Apache 2.0). Voice Ruby:
+Piper en_GB-vctk-medium p265, CSTR VCTK Corpus, University of Edinburgh (CC BY 4.0).
 Seek: Nave's Topical Bible, R. A. Torrey's New Topical Textbook and the Treasury of
 Scripture Knowledge (public domain, CrossWire SWORD modules); word meanings from model2vec
 potion-retrieval-32M (MIT licence, Minish Lab). See `seek/LICENSES.txt` in the Seek index.

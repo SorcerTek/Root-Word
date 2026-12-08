@@ -51,8 +51,24 @@ class Reader {
     hiVerse_ = verse;
     hiWord_ = word;
   }
-  // Bookmarked verses (by index in the chapter) get a small ribbon by their number.
+  // Ribbons by the verse numbers (by index in the chapter): MARK_BOOKMARK (red)
+  // and MARK_NOTE (blue, in its own colour), both may be set.
+  enum : uint8_t { MARK_BOOKMARK = 1, MARK_NOTE = 2 };
   void setMarked(const std::vector<uint8_t>& m) { marked_ = m; }
+  void setNoteColor(uint32_t c) { noteColor_ = c; }
+  // Highlighted verses: the colour behind each verse's words (0: none).
+  void setHighlights(const std::vector<uint32_t>& h) { hl_ = h; }
+  // Text colours on a highlighted verse (text 0: the theme's colours).
+  void setHighlightInk(uint32_t text, uint32_t italic, uint32_t red) {
+    hlInk_ = text;
+    hlItalic_ = italic;
+    hlRed_ = red;
+  }
+  // Right edge of the left margin (the verse number column in one-verse-per-line
+  // mode): a tap left of it is on the ribbons, not on a word.
+  int marginRight() const { return versePerLine_ ? textLeft_ : left_; }
+  // Verses (index in the chapter) whose number is on the line at document y.
+  std::vector<int> numbersOnLine(int y) const;
   // Colours of the highlight box and of the word drawn on it.
   void setHighlightColors(uint32_t fill, uint32_t text) {
     hiFill_ = fill;
@@ -91,6 +107,10 @@ class Reader {
   int hiVerse_ = -1, hiWord_ = -1;
   uint32_t hiFill_ = 0xFF8C1Au, hiText_ = 0x111111u;
   std::vector<uint8_t> marked_;
+  std::vector<uint32_t> hl_;
+  uint32_t noteColor_ = 0x2F6FD6u;
+  uint32_t hlInk_ = 0, hlItalic_ = 0, hlRed_ = 0;
+  int textLeft_ = 0;
   int space_ = 8;
   int sizeIndex_ = 2;
   int lineH_ = 50;

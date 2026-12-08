@@ -51,6 +51,31 @@ inline const LampColor& lampColor(int i, bool night) {
   return LAMP_COLORS[i];
 }
 
+// Highlights: soft colours behind a verse, by day and by night (0: none).
+struct HighlightColor {
+  const char* name;
+  uint32_t day, night;
+};
+// By day the text stays dark on a bright highlighter colour. At night the
+// colours stay true to their names and the text on them turns dark too, like
+// ink under a real highlighter (light text would not read on them).
+constexpr HighlightColor HL_COLORS[] = {
+    {"None", 0, 0},
+    {"Yellow", 0xFFE45Cu, 0xE6C531u},
+    {"Green", 0xA6E08Au, 0x62BF58u},
+    {"Blue", 0x9CC8F2u, 0x6AA6E8u},
+    {"Pink", 0xF5A8C8u, 0xEE8DB8u},
+};
+constexpr int HL_COUNT = sizeof(HL_COLORS) / sizeof(HL_COLORS[0]);
+inline uint32_t hlColor(int i, bool night) {
+  if (i <= 0 || i >= HL_COUNT) return 0;
+  return night ? HL_COLORS[i].night : HL_COLORS[i].day;
+}
+// Text on a highlighted verse at night (0: the theme's own colours, by day).
+constexpr uint32_t HL_NIGHT_TEXT = 0x161616u, HL_NIGHT_ITALIC = 0x383838u, HL_NIGHT_RED = 0x9E1B14u;
+// The note ribbon (the bookmark ribbon is the theme's red).
+inline uint32_t noteRibbon(bool night) { return night ? 0x6FA0E8u : 0x2F6FD6u; }
+
 struct Button {
   int16_t x = 0, y = 0, w = 0, h = 0;
   int id = 0;

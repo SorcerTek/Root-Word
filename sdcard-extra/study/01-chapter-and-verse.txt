@@ -1,0 +1,27 @@
+Title: Chapter and Verse
+About: How a Bible reference works, so you can find any verse and tell anyone where to read it.
+Read: John 3:16
+Note: Reference:|How I would tell someone where to find it:
+---
+## Book, chapter, verse
+A Bible reference has three parts: the book, the chapter and the verse. In "John 3:16", John is the book, 3 is the chapter and 16 is the verse. Read it aloud as "John, chapter 3, verse 16", or just "John three sixteen".
+
+The chapter and verse numbers were added long after the Bible was written, so that everyone could find the same place. They are a map, not part of the message, so always read a verse with the verses around it.
+
+## How references are written
+- John 3 means the whole of chapter 3.
+- John 3:16 means one verse.
+- Proverbs 3:5-6 means verses 5 to 6 of chapter 3.
+- John 3:16, 18 means verses 16 and 18.
+- 1 John 4:8 is First John, a short letter, not the Gospel of John.
+- Books with only one chapter (Obadiah, Philemon, 2 John, 3 John and Jude) often give just the verse: Jude 3 means Jude 1:3.
+- Short names are common: Gen for Genesis, Ps for Psalms, Matt or Mt for Matthew, Rom for Romans, Rev for Revelation.
+
+## The two Testaments
+The Old Testament has 39 books, from Genesis to Malachi. It tells of creation, the law, the history of Israel, its songs and wisdom, and the prophets. The New Testament has 27 books, from Matthew to Revelation: the four Gospels, Acts, the letters, and Revelation.
+
+## Telling someone where to read
+Say the book first, so they can find it, then the chapter, then the verse: "Turn to Romans, chapter 8, verse 28." If they are new to the Bible, add where the book is: "Romans is in the New Testament, just after Acts."
+
+## Practise
+On the Study page, Chapter and Verse shows a verse and asks you to find its book, chapter and verse. Books in Order helps you learn where each book sits. Your bookmarks, notes and highlights become practice verses too.

@@ -35,6 +35,17 @@ CrossWire Bible Society, <https://gitlab.com/crosswire-bible-society/kjv>
 
 Both fonts are licensed under the SIL Open Font License, Version 1.1 (<https://scripts.sil.org/OFL>). The full licence texts are in the `fonts` folder of the SD card data (`OFL.txt` and `OFL-NotoSerifHebrew.txt`).
 
+## Shema voices
+
+- **King James Audio**: recording by AudioTreasure.com (www.audiotreasure.com).
+- **Bella, George, Lewis and Nevaeh**: made with Kokoro-82M by hexgrad (Apache 2.0), voices af_bella, bm_george + bm_lewis, bm_george and af_heart.
+- **Ruby**: made with Piper (en_GB-vctk-medium, speaker p265), trained on the CSTR VCTK Corpus, University of Edinburgh (CC BY 4.0).
+- MP3 decoding by minimp3 (CC0).
+
+## Seek
+
+Nave's Topical Bible, R. A. Torrey's New Topical Textbook and the Treasury of Scripture Knowledge (public domain), and the model2vec potion-retrieval-32M word meanings (MIT licence, Minish Lab).
+
 ## Licences
 
 - CC BY 4.0: <https://creativecommons.org/licenses/by/4.0/>

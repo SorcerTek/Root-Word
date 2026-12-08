@@ -25,6 +25,7 @@
 #include "reader.h"
 #include "screen.h"
 #include "shema.h"
+#include "study.h"
 #include "ui.h"
 #include "rwlog.h"
 #include "tab5kb.h"
@@ -37,7 +38,7 @@
 
 namespace {
 
-enum class Screen { Reader, Books, Chapters, Message, Settings, Word, About, Seek, Bookmarks };
+enum class Screen { Reader, Books, Chapters, Message, Settings, Word, About, Seek, Bookmarks, Verse, Note, Notes, Study, Guide, Practice };
 
 enum ButtonId {
   BTN_BOOKS = 1,
@@ -52,6 +53,10 @@ enum ButtonId {
   BTN_SEEK,
   BTN_BOOKMARKS,
   BTN_LISTEN,
+  BTN_NOTES,
+  BTN_STUDY,
+  BTN_GUIDE_READ,
+  BTN_GUIDE_NOTE,
 };
 
 M5Canvas g_canvas(&M5.Display);
@@ -351,6 +356,8 @@ void changeSize(int delta) {
   saveSoon();
 }
 
+int booksViewH();
+
 void openBooks() {
   leaveReader();
   g_grid.clear();
@@ -361,10 +368,11 @@ void openBooks() {
   }
   g_grid.layout(W, W > H ? 8 : 4);
   g_scroll.stop();
-  g_scroll.setMax(g_grid.contentHeight() - (H - BAR_H));
+  int view = booksViewH();
+  g_scroll.setMax(g_grid.contentHeight() - view);
   // Start with the current book in view.
-  g_scroll.pos = g_book >= 39 ? g_grid.contentHeight() - (H - BAR_H) : 0;
-  g_scroll.setMax(g_grid.contentHeight() - (H - BAR_H));
+  g_scroll.pos = g_book >= 39 ? g_grid.contentHeight() - view : 0;
+  g_scroll.setMax(g_grid.contentHeight() - view);
   g_screen = Screen::Books;
   g_dirty = true;
 }
@@ -951,6 +959,17 @@ void settingsTap(int x, int y) {
 
 // ---------------------------------------------------------------- drawing
 
+bool guideBar();
+extern bool g_guideHasRef;
+extern verseref::Ref g_guideRef;
+extern int g_guide;
+extern std::vector<study::Guide> g_guides;
+bool booksBar() {
+  return features::on(features::SEEK) || features::on(features::BOOKMARKS) || features::on(features::NOTES) ||
+         features::on(features::STUDY);
+}
+int booksViewH() { return H - BAR_H - (booksBar() ? BAR_H : 0); }
+
 void layoutButtons() {
   g_buttons.clear();
   int m = 14;
@@ -986,27 +1005,47 @@ void layoutButtons() {
       x += w + m;
     }
   } else if (g_screen == Screen::Books || g_screen == Screen::Chapters) {
-    bool seekOn = g_screen == Screen::Books && features::on(features::SEEK);
-    bool marksOn = g_screen == Screen::Books && features::on(features::BOOKMARKS);
     int16_t bh = (int16_t)(BAR_H - 2 * m);
-    g_buttons.push_back({(int16_t)m, (int16_t)m, (int16_t)(seekOn && marksOn ? 140 : 170), bh, BTN_BACK,
-                         g_screen == Screen::Chapters ? "‹ Books" : "‹ Back"});
+    g_buttons.push_back({(int16_t)m, (int16_t)m, 170, bh, BTN_BACK, g_screen == Screen::Chapters ? "‹ Books" : "‹ Back"});
     if (g_screen == Screen::Books) {
-      int sw = seekOn && marksOn ? 170 : 190;
-      g_buttons.push_back({(int16_t)(W - m - sw), (int16_t)m, (int16_t)sw, bh, BTN_SETTINGS, "Settings"});
-      if (seekOn && marksOn) {
-        g_buttons.push_back({(int16_t)(2 * m + 140), (int16_t)m, 140, bh, BTN_SEEK, "Seek"});
-        g_buttons.push_back({(int16_t)(3 * m + 280), (int16_t)m, (int16_t)(W - 5 * m - 280 - sw), bh, BTN_BOOKMARKS,
-                             "Bookmarks"});
-      } else if (seekOn) {
-        g_buttons.push_back({(int16_t)(W / 2 - 110), (int16_t)m, 220, bh, BTN_SEEK, "Seek"});
-      } else if (marksOn) {
-        g_buttons.push_back({(int16_t)(W / 2 - 120), (int16_t)m, 240, bh, BTN_BOOKMARKS, "Bookmarks"});
+      g_buttons.push_back({(int16_t)(W - m - 190), (int16_t)m, 190, bh, BTN_SETTINGS, "Settings"});
+      // The bottom bar: Seek, Bookmarks, Notes, Study (those that are switched on).
+      std::vector<std::pair<int, const char*>> tools;
+      if (features::on(features::SEEK)) tools.push_back({BTN_SEEK, "Seek"});
+      if (features::on(features::BOOKMARKS)) tools.push_back({BTN_BOOKMARKS, "Bookmarks"});
+      if (features::on(features::NOTES)) tools.push_back({BTN_NOTES, "Notes"});
+      if (features::on(features::STUDY)) tools.push_back({BTN_STUDY, "Study"});
+      int n = (int)tools.size(), x = m;
+      for (int k = 0; k < n; k++) {
+        int w = (W - (n + 1) * m) / n;
+        if (k == n - 1) w = W - m - x;
+        g_buttons.push_back({(int16_t)x, (int16_t)(H - BAR_H + m), (int16_t)w, bh, tools[k].first, tools[k].second});
+        x += w + m;
       }
     }
-  } else if (g_screen == Screen::Settings || g_screen == Screen::Word || g_screen == Screen::About ||
-             g_screen == Screen::Seek || g_screen == Screen::Bookmarks) {
+  } else if (g_screen == Screen::Note) {
+    g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK, "\xE2\x80\xB9 Done"});
+  } else if (g_screen != Screen::Message) {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK, "\xE2\x80\xB9 Back"});
+    if (guideBar()) {
+      bool read = g_guideHasRef, note = features::on(features::NOTES) && !g_guides[g_guide].note.isEmpty();
+      int16_t y = (int16_t)(H - BAR_H + m), bh = (int16_t)(BAR_H - 2 * m);
+      static String readLabel;
+      if (read) {
+        const verseref::Ref& r = g_guideRef;
+        readLabel = "Read " + g_pack.book(r.book).shortName + " " + String(r.chapter) + ":" + String(r.verse) +
+                    (r.lastVerse > r.verse ? "-" + String(r.lastVerse) : String(""));
+      }
+      if (read && note) {
+        int w = (W - 3 * m) / 2;
+        g_buttons.push_back({(int16_t)m, y, (int16_t)w, bh, BTN_GUIDE_READ, readLabel});
+        g_buttons.push_back({(int16_t)(2 * m + w), y, (int16_t)(W - 3 * m - w), bh, BTN_GUIDE_NOTE, "Start a note"});
+      } else if (read) {
+        g_buttons.push_back({(int16_t)m, y, (int16_t)(W - 2 * m), bh, BTN_GUIDE_READ, readLabel});
+      } else if (note) {
+        g_buttons.push_back({(int16_t)m, y, (int16_t)(W - 2 * m), bh, BTN_GUIDE_NOTE, "Start a note"});
+      }
+    }
   }
 }
 
@@ -1130,6 +1169,12 @@ void present(int y0, int y1) {
 
 void drawSeek(const Theme& t);
 void drawBookmarks(const Theme& t);
+void drawVerseMenu(const Theme& t);
+void drawNote(const Theme& t);
+void drawNotesList(const Theme& t);
+void drawStudy(const Theme& t);
+void drawPractice(const Theme& t);
+void drawButtonFit(const Button& b, const Theme& t);
 void drawToast(const Theme& t);
 void refreshMarks();
 void drawBattery(const Theme& t, int x, int y, uint32_t bg);
@@ -1143,10 +1188,22 @@ void render() {
     drawSeek(t);
   } else if (g_screen == Screen::Bookmarks) {
     drawBookmarks(t);
-  } else if (g_screen == Screen::Settings || g_screen == Screen::Word || g_screen == Screen::About) {
+  } else if (g_screen == Screen::Verse) {
+    drawVerseMenu(t);
+  } else if (g_screen == Screen::Note) {
+    drawNote(t);
+  } else if (g_screen == Screen::Notes) {
+    drawNotesList(t);
+  } else if (g_screen == Screen::Study) {
+    drawStudy(t);
+  } else if (g_screen == Screen::Practice) {
+    drawPractice(t);
+  } else if (g_screen == Screen::Settings || g_screen == Screen::Word || g_screen == Screen::About ||
+             g_screen == Screen::Guide) {
     g_canvas.fillScreen(t.bg);
     if (g_screen == Screen::Settings) drawSettings(t, (int)g_scroll.pos);
-    else g_doc.render(g_canvas, t, BAR_H, H - BAR_H, (int)g_scroll.pos);
+    else g_doc.render(g_canvas, t, BAR_H, H - BAR_H - (guideBar() ? BAR_H : 0), (int)g_scroll.pos);
+    if (guideBar()) drawBar(H - BAR_H, t);
     drawBar(0, t);
     String title = g_screen == Screen::Settings ? String("Settings") : g_docTitle;
     g_canvas.setFont(rwfont::bold(36));
@@ -1154,7 +1211,7 @@ void render() {
     g_canvas.setTextDatum(textdatum_t::middle_center);
     g_canvas.drawString(title.c_str(), (W + 184) / 2, BAR_H / 2);
     g_canvas.setTextDatum(textdatum_t::top_left);
-    for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+    for (auto& b : g_buttons) drawButtonFit(b, t);
     drawBattery(t, W - 20, BAR_H / 2, t.bar);
   } else if (g_screen == Screen::Reader) {
     g_canvas.fillScreen(t.bg);
@@ -1185,17 +1242,17 @@ void render() {
   } else {
     g_canvas.fillScreen(t.bg);
     int selected = g_screen == Screen::Books ? g_book : (g_pickBook == g_book ? g_chapter : -1);
-    g_grid.render(g_canvas, t, BAR_H, H - BAR_H, (int)g_scroll.pos, selected);
+    bool bar = g_screen == Screen::Books && booksBar();
+    g_grid.render(g_canvas, t, BAR_H, bar ? booksViewH() : H - BAR_H, (int)g_scroll.pos, selected);
     drawBar(0, t);
-    String title = g_screen == Screen::Books
-                       ? String(features::on(features::SEEK) || features::on(features::BOOKMARKS) ? "" : "Choose a book")
-                                             : g_pack.book(g_pickBook).name;
+    if (bar) drawBar(H - BAR_H, t);
+    String title = g_screen == Screen::Books ? String("Books") : g_pack.book(g_pickBook).name;
     g_canvas.setFont(rwfont::bold(36));
     g_canvas.setTextColor(t.barText);
     g_canvas.setTextDatum(textdatum_t::middle_center);
     g_canvas.drawString(title.c_str(), g_screen == Screen::Books ? (184 + W - 14 - 190) / 2 : (W + 200) / 2, BAR_H / 2);
     g_canvas.setTextDatum(textdatum_t::top_left);
-    for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+    for (auto& b : g_buttons) drawButtonFit(b, t);
   }
   present(0, H);
   g_drawnScroll = (int)g_scroll.pos;
@@ -1338,9 +1395,8 @@ struct SeekGeom {
   int kbX, kbW, kbTop, keyH;  // on-screen keyboard
   int resX, resW, resBottom;  // results
 };
-SeekGeom seekGeom() {
+SeekGeom keyboardGeom(int rows) {
   SeekGeom g;
-  int rows = seekKeyRows();
   if (W > H) {
     g.keyH = 72;
     g.kbW = W * 11 / 20;
@@ -1359,6 +1415,7 @@ SeekGeom seekGeom() {
   if (W <= H) g.resBottom = g.kbTop;
   return g;
 }
+SeekGeom seekGeom() { return keyboardGeom(seekKeyRows()); }
 int seekResultsBottom() { return seekGeom().resBottom; }
 
 struct Key {
@@ -1569,6 +1626,39 @@ std::vector<std::string> seekLines(const std::string& text, int width, int lines
   return out;
 }
 
+// An on-screen keyboard. actionCh: the key drawn in the accent colour (Seek's
+// Seek key); onCh: a key shown as switched on (Shift). -1: none.
+void drawKeyboard(const SeekGeom& g, const std::vector<Key>& keys, const Theme& t, int actionCh, int onCh) {
+  g_canvas.fillRect(g.kbX, g.kbTop, g.kbW, H - g.kbTop, t.bar);
+  g_canvas.drawFastHLine(g.kbX, g.kbTop, g.kbW, t.line);
+  if (g.kbX > 0) g_canvas.drawFastVLine(g.kbX, g.kbTop, H - g.kbTop, t.line);
+  for (auto& k : keys) {
+    bool action = k.ch == actionCh || k.ch == onCh;
+    g_canvas.fillRoundRect(k.x, k.y, k.w, k.h, 12, action ? t.verseNum : t.button);
+    g_canvas.drawRoundRect(k.x, k.y, k.w, k.h, 12, t.line);
+    g_canvas.setFont(k.label && k.ch != 8 ? rwfont::bold(28) : rwfont::bold(36));
+    g_canvas.setTextColor(action ? t.bg : t.buttonText);
+    g_canvas.setTextDatum(textdatum_t::middle_center);
+    if (k.ch == 8) {
+      // Backspace: drawn, since the fonts have no \u232B (it showed as an empty box).
+      uint32_t ink = t.buttonText, bg = t.button;
+      int cx = k.x + k.w / 2, cy = k.y + k.h / 2;
+      int bw = 60, bh = 40, tip = 18;  // body width/height, length of the point
+      int left = cx - bw / 2, top = cy - bh / 2;
+      g_canvas.fillRoundRect(left + tip, top, bw - tip, bh, 6, ink);  // round on the right only:
+      g_canvas.fillRect(left + tip - 1, top, 8, bh, ink);              // square where it meets the point
+      g_canvas.fillTriangle(left, cy, left + tip, top, left + tip, top + bh, ink);
+      int xc = left + tip + (bw - tip) / 2, d = 8;  // the cross, in the key's colour
+      g_canvas.drawWideLine(xc - d, cy - d, xc + d, cy + d, 2.5f, bg);
+      g_canvas.drawWideLine(xc - d, cy + d, xc + d, cy - d, 2.5f, bg);
+    } else {
+      char one[2] = {(char)k.ch, 0};
+      g_canvas.drawString(k.label ? (k.ch == ' ' ? "" : k.label) : one, k.x + k.w / 2, k.y + k.h / 2);
+    }
+    g_canvas.setTextDatum(textdatum_t::top_left);
+  }
+}
+
 void drawSeek(const Theme& t) {
   g_canvas.fillScreen(t.bg);
   SeekGeom g = seekGeom();
@@ -1623,36 +1713,9 @@ void drawSeek(const Theme& t) {
   g_canvas.setTextDatum(textdatum_t::top_left);
 
   // The keyboard.
-  g_canvas.fillRect(g.kbX, g.kbTop, g.kbW, H - g.kbTop, t.bar);
-  g_canvas.drawFastHLine(g.kbX, g.kbTop, g.kbW, t.line);
-  if (g.kbX > 0) g_canvas.drawFastVLine(g.kbX, g.kbTop, H - g.kbTop, t.line);
   std::vector<Key> keys;
   seekKeys(keys);
-  for (auto& k : keys) {
-    bool action = k.ch == '\n';
-    g_canvas.fillRoundRect(k.x, k.y, k.w, k.h, 12, action ? t.verseNum : t.button);
-    g_canvas.drawRoundRect(k.x, k.y, k.w, k.h, 12, t.line);
-    g_canvas.setFont(k.label && k.ch != 8 ? rwfont::bold(28) : rwfont::bold(36));
-    g_canvas.setTextColor(action ? t.bg : t.buttonText);
-    g_canvas.setTextDatum(textdatum_t::middle_center);
-    if (k.ch == 8) {
-      // Backspace: drawn, since the fonts have no \u232B (it showed as an empty box).
-      uint32_t ink = t.buttonText, bg = t.button;
-      int cx = k.x + k.w / 2, cy = k.y + k.h / 2;
-      int bw = 60, bh = 40, tip = 18;  // body width/height, length of the point
-      int left = cx - bw / 2, top = cy - bh / 2;
-      g_canvas.fillRoundRect(left + tip, top, bw - tip, bh, 6, ink);  // round on the right only:
-      g_canvas.fillRect(left + tip - 1, top, 8, bh, ink);              // square where it meets the point
-      g_canvas.fillTriangle(left, cy, left + tip, top, left + tip, top + bh, ink);
-      int xc = left + tip + (bw - tip) / 2, d = 8;  // the cross, in the key's colour
-      g_canvas.drawWideLine(xc - d, cy - d, xc + d, cy + d, 2.5f, bg);
-      g_canvas.drawWideLine(xc - d, cy + d, xc + d, cy - d, 2.5f, bg);
-    } else {
-      char one[2] = {(char)k.ch, 0};
-      g_canvas.drawString(k.label ? (k.ch == ' ' ? "" : k.label) : one, k.x + k.w / 2, k.y + k.h / 2);
-    }
-    g_canvas.setTextDatum(textdatum_t::top_left);
-  }
+  drawKeyboard(g, keys, t, '\n', -1);
 
   drawBar(0, t);
   g_canvas.setFont(rwfont::bold(36));
@@ -1710,19 +1773,6 @@ void saveBookmarks() {
   if (!f) return;
   for (auto& b : g_marks) f.print(markRef(b) + "\n");
   f.close();
-}
-
-// Tell the reader which verses of the open chapter are bookmarked.
-void refreshMarks() {
-  std::vector<uint8_t> m;
-  if (features::on(features::BOOKMARKS)) {
-    loadBookmarks();
-    int n = g_pack.versesInChapter(g_pack.chapterIndex(g_book, g_chapter));
-    m.assign(n, 0);
-    for (auto& b : g_marks)
-      if (b.book == g_book && b.chapter == g_chapter && b.verse >= 1 && b.verse <= n) m[b.verse - 1] = 1;
-  }
-  g_reader.setMarked(m);
 }
 
 void showToast(const String& s) {
@@ -1850,6 +1900,1332 @@ void drawBookmarks(const Theme& t) {
   g_canvas.setTextDatum(textdatum_t::top_left);
   for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
   drawBattery(t, W - 20, BAR_H / 2, t.bar);
+}
+
+// ---------------------------------------------------------------- References
+
+// "John 3:16"
+String verseRef(int book, int chapter, int verse) {
+  return g_pack.book(book).name + " " + String(chapter) + ":" + String(verse);
+}
+
+// How to say it aloud: "John, chapter 3, verse 16".
+String sayRef(int book, int chapter, int verse) {
+  const Book& b = g_pack.book(book);
+  if (b.chapters == 1) return b.name + ", verse " + String(verse);
+  return b.name + ", chapter " + String(chapter) + ", verse " + String(verse);
+}
+
+// "John is book 43 of 66, in the New Testament: the four Gospels."
+String bookPlace(int book) {
+  return g_pack.book(book).name + " is book " + String(book + 1) + " of 66, in the " +
+         (book < 39 ? "Old" : "New") + " Testament: " + study::bookGroup(book) + ".";
+}
+
+std::vector<verseref::BookNames> bookNames() {
+  std::vector<verseref::BookNames> names;
+  for (int i = 0; i < g_pack.bookCount(); i++) {
+    const Book& b = g_pack.book(i);
+    names.push_back({b.name.c_str(), b.shortName.c_str(), b.osis.c_str(), b.chapters});
+  }
+  return names;
+}
+
+// A reference such as "John 3:16" or "Proverbs 3:5-6", checked against the Bible.
+bool readRef(const String& text, verseref::Ref& r) {
+  if (!verseref::parse(text.c_str(), bookNames(), r)) return false;
+  if (r.chapter < 1 || r.chapter > g_pack.book(r.book).chapters) return false;
+  int n = g_pack.versesInChapter(g_pack.chapterIndex(r.book, r.chapter));
+  if (r.verse < 1) r.verse = 1;
+  if (r.verse > n) return false;
+  if (r.lastVerse < r.verse || r.lastVerse > n) r.lastVerse = r.verse;
+  return true;
+}
+
+std::string verseText(int book, int chapter, int verse) {
+  std::string t;
+  g_pack.readLine("kjv", g_pack.chapterFirstVerse(g_pack.chapterIndex(book, chapter)) + verse - 1, t);
+  return t;
+}
+
+bool refBefore(int b1, int c1, int v1, int b2, int c2, int v2) {
+  if (b1 != b2) return b1 < b2;
+  if (c1 != c2) return c1 < c2;
+  return v1 < v2;
+}
+
+// Open the reader at a verse.
+void openVerse(int book, int chapter, int verse) {
+  openChapter(book, chapter, 0);
+  if (g_screen != Screen::Reader) return;
+  if (verse > 1) g_scroll.pos = g_reader.verseY(verse - 1);
+  g_scroll.setMax(g_reader.contentHeight() - (H - 2 * BAR_H));
+  g_dirty = true;
+}
+
+// A button whose label is made smaller if it does not fit.
+void drawButtonFit(const Button& b, const Theme& t) {
+  g_canvas.setFont(rwfont::bold(30));
+  const lgfx::IFont* f = g_canvas.textWidth(b.label.c_str()) > b.w - 16 ? rwfont::bold(24) : rwfont::bold(30);
+  drawButton(g_canvas, b, t, f);
+}
+
+// A button drawn in the accent colour (the main choice on a page).
+void drawButtonStrong(const Button& b, const Theme& t) {
+  Theme s = t;
+  s.button = t.verseNum;
+  s.buttonText = t.bg;
+  s.line = t.verseNum;
+  drawButtonFit(b, s);
+}
+
+// The header bar with a title, its buttons and the battery.
+void drawHeader(const Theme& t, const String& title) {
+  drawBar(0, t);
+  g_canvas.setFont(rwfont::bold(36));
+  if (g_canvas.textWidth(title.c_str()) > W - 2 * 200) g_canvas.setFont(rwfont::bold(28));
+  g_canvas.setTextColor(t.barText);
+  g_canvas.setTextDatum(textdatum_t::middle_center);
+  g_canvas.drawString(title.c_str(), (W + 184) / 2, BAR_H / 2);
+  g_canvas.setTextDatum(textdatum_t::top_left);
+  drawBattery(t, W - 20, BAR_H / 2, t.bar);
+}
+
+// Text column for pages: at most 900 pixels wide, centred.
+int colX() { return std::max(28, (W - 900) / 2); }
+int colW() { return W - 2 * colX(); }
+
+// ---------------------------------------------------------------- Notes and highlights (data)
+
+// Kept on the SD card as rootword/notes.txt: each note starts with a line
+// "== John 3:16" and runs to the next such line. The file can be read and
+// edited on a computer. Notes whose reference cannot be read are kept as they are.
+struct Note {
+  int book, chapter, verse;  // book -1: the reference could not be read (rawRef)
+  std::string text;
+  std::string rawRef;
+};
+std::vector<Note> g_notes;
+bool g_notesLoaded = false;
+
+// rootword/highlights.txt: "John 3:16 yellow", one verse per line.
+struct Highlight {
+  int book, chapter, verse;
+  uint8_t color;  // index into HL_COLORS
+};
+std::vector<Highlight> g_hls;
+bool g_hlsLoaded = false;
+
+// "John 3:16" (as written by markRef) into book, chapter and verse.
+bool parseRefLine(String line, int& book, int& chapter, int& verse) {
+  line.trim();
+  int sp = line.lastIndexOf(' '), colon = line.lastIndexOf(':');
+  if (sp <= 0 || colon < sp) return false;
+  String name = line.substring(0, sp);
+  int c = line.substring(sp + 1, colon).toInt(), v = line.substring(colon + 1).toInt();
+  for (int b = 0; b < g_pack.bookCount(); b++) {
+    const Book& bk = g_pack.book(b);
+    if (bk.name.equalsIgnoreCase(name) || bk.shortName.equalsIgnoreCase(name) || bk.osis.equalsIgnoreCase(name)) {
+      if (c < 1 || c > bk.chapters || v < 1) return false;
+      book = b;
+      chapter = c;
+      verse = v;
+      return true;
+    }
+  }
+  return false;
+}
+
+std::string trimNote(const std::string& s) {
+  size_t a = 0, b = s.size();
+  while (a < b && (s[a] == '\n' || s[a] == '\r')) a++;
+  while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\n' || s[b - 1] == '\r' || s[b - 1] == '\t')) b--;
+  return s.substr(a, b - a);
+}
+
+void sortNotes() {
+  std::stable_sort(g_notes.begin(), g_notes.end(), [](const Note& a, const Note& b) {
+    if (a.book < 0 || b.book < 0) return a.book >= 0 && b.book < 0;  // unreadable ones last
+    return refBefore(a.book, a.chapter, a.verse, b.book, b.chapter, b.verse);
+  });
+}
+
+void loadNotes() {
+  if (g_notesLoaded) return;
+  g_notesLoaded = true;
+  g_notes.clear();
+  File f = g_pack.storage()->open(g_pack.root() + "/notes.txt", FILE_READ);
+  if (!f) return;
+  bool inNote = false;
+  while (f.available()) {
+    String line = f.readStringUntil('\n');
+    if (line.endsWith("\r")) line.remove(line.length() - 1);
+    if (line.startsWith("== ")) {
+      Note n{-1, 0, 0, "", ""};
+      if (!parseRefLine(line.substring(3), n.book, n.chapter, n.verse)) {
+        n.book = -1;
+        n.rawRef = line.substring(3).c_str();
+      }
+      g_notes.push_back(n);
+      inNote = true;
+      continue;
+    }
+    if (!inNote) continue;  // the explanation at the top of the file
+    std::string& t = g_notes.back().text;
+    if (!t.empty()) t += '\n';
+    t += line.c_str();
+  }
+  f.close();
+  for (auto& n : g_notes) n.text = trimNote(n.text);
+  sortNotes();
+}
+
+bool saveNotes() {
+  File f = g_pack.storage()->open(g_pack.root() + "/notes.txt", FILE_WRITE);
+  if (!f) return false;
+  f.print("# Root Word notes. Each note starts with a line \"== Book chapter:verse\"\n"
+          "# (== John 3:16) and runs to the next such line. You can read and edit\n"
+          "# this file on a computer.\n");
+  for (auto& n : g_notes) {
+    f.print("\n== ");
+    f.print(n.book >= 0 ? verseRef(n.book, n.chapter, n.verse) : String(n.rawRef.c_str()));
+    f.print("\n");
+    f.print(n.text.c_str());
+    f.print("\n");
+  }
+  f.close();
+  return true;
+}
+
+int findNote(int book, int chapter, int verse) {
+  loadNotes();
+  for (size_t i = 0; i < g_notes.size(); i++)
+    if (g_notes[i].book == book && g_notes[i].chapter == chapter && g_notes[i].verse == verse) return (int)i;
+  return -1;
+}
+
+void loadHighlights() {
+  if (g_hlsLoaded) return;
+  g_hlsLoaded = true;
+  g_hls.clear();
+  File f = g_pack.storage()->open(g_pack.root() + "/highlights.txt", FILE_READ);
+  if (!f) return;
+  while (f.available()) {
+    String line = f.readStringUntil('\n');
+    line.trim();
+    if (line.isEmpty() || line.startsWith("#")) continue;
+    int sp = line.lastIndexOf(' ');
+    if (sp <= 0) continue;
+    String name = line.substring(sp + 1);
+    int color = 0;
+    for (int i = 1; i < HL_COUNT; i++)
+      if (name.equalsIgnoreCase(HL_COLORS[i].name)) color = i;
+    Highlight h{0, 0, 0, (uint8_t)color};
+    if (color && parseRefLine(line.substring(0, sp), h.book, h.chapter, h.verse)) g_hls.push_back(h);
+  }
+  f.close();
+}
+
+bool saveHighlights() {
+  std::sort(g_hls.begin(), g_hls.end(), [](const Highlight& a, const Highlight& b) {
+    return refBefore(a.book, a.chapter, a.verse, b.book, b.chapter, b.verse);
+  });
+  File f = g_pack.storage()->open(g_pack.root() + "/highlights.txt", FILE_WRITE);
+  if (!f) return false;
+  f.print("# Root Word highlights: one verse per line, then its colour (yellow, green, blue or pink).\n");
+  for (auto& h : g_hls) f.print(verseRef(h.book, h.chapter, h.verse) + " " + HL_COLORS[h.color].name + "\n");
+  f.close();
+  return true;
+}
+
+int highlightOf(int book, int chapter, int verse) {
+  loadHighlights();
+  for (auto& h : g_hls)
+    if (h.book == book && h.chapter == chapter && h.verse == verse) return h.color;
+  return 0;
+}
+
+// ---------------------------------------------------------------- Verse menu
+
+// Press and hold a verse: its reference in large type (to read out to someone),
+// how to say it, and what can be done with it: bookmark, note, highlight.
+enum VerseMenuId { VM_BOOKMARK = 100, VM_NOTE, VM_DELNOTE, VM_CLOSE, VM_HL0 = 120 };
+int g_vmVerse = 0;         // index in the chapter open in the reader
+bool g_vmConfirm = false;  // "Delete note" was tapped once
+std::vector<Button> g_vmButtons;
+std::vector<std::string> g_vmLines;
+int g_vmTextY = 0;
+
+bool verseMenuOn() {
+  return features::on(features::BOOKMARKS) || features::on(features::NOTES) || features::on(features::HIGHLIGHTS);
+}
+
+int vmNumber() { return g_reader.verse(g_vmVerse).number; }
+
+bool isBookmarked(int book, int chapter, int verse) {
+  loadBookmarks();
+  for (auto& b : g_marks)
+    if (b.book == book && b.chapter == chapter && b.verse == verse) return true;
+  return false;
+}
+
+void layoutVerseMenu() {
+  g_vmButtons.clear();
+  bool land = W > H;
+  int x = colX(), w = colW(), vn = vmNumber();
+  int y = BAR_H + 24 + 56 + 48;  // the reference and how to say it
+  g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+  g_vmLines = seekLines(g_reader.verse(g_vmVerse).text, w, land ? 1 : 4);
+  g_vmTextY = y;
+  y += (int)g_vmLines.size() * 38 + 24;
+  int bh = land ? 80 : 104, gap = land ? 12 : 18;
+  if (features::on(features::BOOKMARKS)) {
+    bool marked = isBookmarked(g_book, g_chapter, vn);
+    g_vmButtons.push_back({(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)bh, VM_BOOKMARK,
+                           marked ? "Remove bookmark" : "Bookmark"});
+    y += bh + gap;
+  }
+  int sh = bh - (land ? 0 : 12);
+  if (features::on(features::NOTES)) {
+    if (findNote(g_book, g_chapter, vn) >= 0) {
+      int dw = w / 3;
+      g_vmButtons.push_back({(int16_t)x, (int16_t)y, (int16_t)(w - dw - 14), (int16_t)sh, VM_NOTE, "Read or edit note"});
+      g_vmButtons.push_back({(int16_t)(x + w - dw), (int16_t)y, (int16_t)dw, (int16_t)sh, VM_DELNOTE,
+                             g_vmConfirm ? "Tap again" : "Delete note"});
+    } else {
+      g_vmButtons.push_back({(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)sh, VM_NOTE, "Write a note"});
+    }
+    y += sh + gap;
+  }
+  if (features::on(features::HIGHLIGHTS)) {
+    int n = HL_COUNT, g = 12, sw = (w - (n - 1) * g) / n;
+    for (int i = 0; i < n; i++)
+      g_vmButtons.push_back({(int16_t)(x + i * (sw + g)), (int16_t)y, (int16_t)sw, (int16_t)sh, VM_HL0 + i,
+                             HL_COLORS[i].name});
+    y += sh + gap;
+  }
+  if (y + sh <= H - 20)
+    g_vmButtons.push_back({(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)sh, VM_CLOSE, "Close"});
+}
+
+void openVerseMenu(int verse) {
+  leaveReader();
+  g_vmVerse = verse;
+  g_vmConfirm = false;
+  g_screen = Screen::Verse;
+  layoutVerseMenu();
+  g_scroll.stop();
+  g_dirty = true;
+}
+
+void drawVerseMenu(const Theme& t) {
+  g_canvas.fillScreen(t.bg);
+  int vn = vmNumber();
+  drawCentered(verseRef(g_book, g_chapter, vn), BAR_H + 24 + 28, rwfont::bold(40), t.verseNum);
+  drawCentered("Say it: " + sayRef(g_book, g_chapter, vn), BAR_H + 24 + 56 + 22, rwfont::body(0, rwfont::REGULAR),
+               t.heading);
+  g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+  g_canvas.setTextColor(t.text);
+  int y = g_vmTextY;
+  for (auto& l : g_vmLines) {
+    g_canvas.drawString(l.c_str(), colX(), y);
+    y += 38;
+  }
+  int hl = features::on(features::HIGHLIGHTS) ? highlightOf(g_book, g_chapter, vn) : 0;
+  for (auto& b : g_vmButtons) {
+    if (b.id == VM_BOOKMARK) {
+      drawButtonStrong(b, t);
+    } else if (b.id >= VM_HL0) {
+      int i = b.id - VM_HL0;
+      Theme s = t;
+      if (i > 0) s.button = hlColor(i, g_night);
+      s.buttonText = i > 0 && g_night ? HL_NIGHT_TEXT : t.text;
+      drawButton(g_canvas, b, s, rwfont::bold(i == hl ? 26 : 22));
+      if (i == hl)  // the colour the verse has now
+        for (int k = 0; k < 3; k++) g_canvas.drawRoundRect(b.x - k, b.y - k, b.w + 2 * k, b.h + 2 * k, 14 + k, t.verseNum);
+    } else if (b.id == VM_DELNOTE && g_vmConfirm) {
+      Theme s = t;
+      s.button = t.red;
+      s.buttonText = t.bg;
+      drawButtonFit(b, s);
+    } else {
+      drawButtonFit(b, t);
+    }
+  }
+  drawHeader(t, "Verse");
+  for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+}
+
+void openNote(int book, int chapter, int verse, const std::string& tmpl, Screen back);
+void openNotesList();
+
+void verseMenuTap(int x, int y) {
+  int vn = vmNumber();
+  for (auto& b : g_vmButtons) {
+    if (!b.contains(x, y)) continue;
+    if (b.id == VM_BOOKMARK) {
+      backToReader();
+      toggleBookmark(g_vmVerse);
+    } else if (b.id == VM_NOTE) {
+      openNote(g_book, g_chapter, vn, "", Screen::Reader);
+    } else if (b.id == VM_DELNOTE) {
+      if (!g_vmConfirm) {
+        g_vmConfirm = true;
+        layoutVerseMenu();
+        g_dirty = true;
+        return;
+      }
+      int i = findNote(g_book, g_chapter, vn);
+      if (i >= 0) g_notes.erase(g_notes.begin() + i);
+      bool ok = saveNotes();
+      backToReader();
+      showToast(ok ? "Note deleted: " + verseRef(g_book, g_chapter, vn) : String("Could not save notes.txt"));
+    } else if (b.id >= VM_HL0) {
+      int color = b.id - VM_HL0;
+      loadHighlights();
+      int had = 0;
+      for (size_t i = 0; i < g_hls.size(); i++)
+        if (g_hls[i].book == g_book && g_hls[i].chapter == g_chapter && g_hls[i].verse == vn) {
+          had = g_hls[i].color;
+          g_hls.erase(g_hls.begin() + i);
+          break;
+        }
+      if (color) g_hls.push_back({g_book, g_chapter, vn, (uint8_t)color});
+      bool ok = saveHighlights();
+      backToReader();
+      String ref = verseRef(g_book, g_chapter, vn);
+      if (!ok) showToast("Could not save highlights.txt");
+      else if (color) showToast(String("Highlighted ") + HL_COLORS[color].name + ": " + ref);
+      else if (had) showToast("Highlight removed: " + ref);
+    } else {
+      backToReader();
+    }
+    return;
+  }
+}
+
+// ---------------------------------------------------------------- Note editor
+
+int g_nBook = 0, g_nChapter = 1, g_nVerse = 1;
+std::string g_nText;     // the note being written
+size_t g_nCursor = 0;    // byte position in g_nText
+bool g_nShift = false;   // the next letter from the on-screen keyboard is a capital
+int g_nFirst = 0;        // first line shown in the text box
+Screen g_nBack = Screen::Reader;
+std::string g_nVerseText;
+
+constexpr int NOTE_KEY_ROWS = 5;
+struct NLine {
+  size_t start, len;
+};
+
+int noteTextTop() {
+  return BAR_H + 16 + 2 * 34 + 14;  // under two lines of the verse
+}
+// The text box: x, y, w, h.
+void noteBox(int& x, int& y, int& w, int& h) {
+  SeekGeom g = keyboardGeom(NOTE_KEY_ROWS);
+  x = g.resX + 20;
+  w = g.resW - 40;
+  y = noteTextTop();
+  h = g.resBottom - 14 - y;
+}
+const lgfx::IFont* noteFont() { return rwfont::body(1, rwfont::REGULAR); }
+constexpr int NOTE_LH = 42, NOTE_PAD = 16;
+
+// Should the next letter be a capital (start of the note, a line or a sentence)?
+bool noteAutoCap() {
+  size_t p = g_nCursor;
+  while (p > 0 && g_nText[p - 1] == ' ') p--;
+  if (p == 0) return true;
+  char c = g_nText[p - 1];
+  if (c == '\n') return true;
+  return (c == '.' || c == '?' || c == '!') && p < g_nCursor;
+}
+
+// Break the note into lines that fit the box.
+std::vector<NLine> noteLines(int width) {
+  std::vector<NLine> out;
+  const std::string& s = g_nText;
+  g_canvas.setFont(noteFont());
+  auto wOf = [&](size_t a, size_t b) { return g_canvas.textWidth(s.substr(a, b - a).c_str()); };
+  size_t ps = 0;
+  while (true) {
+    size_t pe = s.find('\n', ps);
+    if (pe == std::string::npos) pe = s.size();
+    if (ps == pe) out.push_back({ps, 0});
+    size_t ls = ps;
+    while (ls < pe) {
+      size_t le = ls;
+      while (le < pe) {
+        size_t we = le;
+        while (we < pe && s[we] == ' ') we++;
+        while (we < pe && s[we] != ' ') we++;
+        if (wOf(ls, we) > width) break;
+        le = we;
+      }
+      if (le == ls) {  // one word longer than the line: cut it
+        le = ls + 1;
+        while (le < pe && ((s[le] & 0xC0) == 0x80 || wOf(ls, le + 1) <= width)) le++;
+      }
+      while (le < pe && s[le] == ' ') le++;
+      out.push_back({ls, le - ls});
+      ls = le;
+    }
+    if (pe >= s.size()) break;
+    ps = pe + 1;
+  }
+  return out;
+}
+
+int noteCursorLine(const std::vector<NLine>& lines) {
+  int li = 0;
+  for (size_t i = 0; i < lines.size(); i++)
+    if (lines[i].start <= g_nCursor) li = (int)i;
+  return li;
+}
+
+// The byte position in a line nearest to x pixels from its start.
+size_t notePosAt(const NLine& l, int x) {
+  g_canvas.setFont(noteFont());
+  size_t best = l.start;
+  int bestD = 1 << 30;
+  size_t end = l.start + l.len;
+  // A wrapped line's trailing spaces belong to it, but the cursor goes before the next line.
+  for (size_t p = l.start; p <= end; p++) {
+    if (p < g_nText.size() && (g_nText[p] & 0xC0) == 0x80) continue;
+    int d = std::abs(g_canvas.textWidth(g_nText.substr(l.start, p - l.start).c_str()) - x);
+    if (d < bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best;
+}
+
+void openNote(int book, int chapter, int verse, const std::string& tmpl, Screen back) {
+  leaveReader();
+  g_nBook = book;
+  g_nChapter = chapter;
+  g_nVerse = verse;
+  g_nBack = back;
+  int i = findNote(book, chapter, verse);
+  g_nText = i >= 0 ? g_notes[i].text : "";
+  g_nCursor = g_nText.size();
+  if (!tmpl.empty()) {
+    if (!g_nText.empty()) g_nText += "\n\n";
+    size_t base = g_nText.size();
+    g_nText += tmpl;
+    size_t nl = tmpl.find('\n');
+    g_nCursor = base + (nl == std::string::npos ? tmpl.size() : nl);
+  }
+  g_nShift = noteAutoCap();
+  g_nFirst = 0;
+  g_nVerseText = verseText(book, chapter, verse);
+  g_screen = Screen::Note;
+  g_scroll.stop();
+  g_dirty = true;
+}
+
+// Done: save the note (an empty note is deleted) and go back.
+void noteDone() {
+  std::string s = trimNote(g_nText);
+  int i = findNote(g_nBook, g_nChapter, g_nVerse);
+  String ref = verseRef(g_nBook, g_nChapter, g_nVerse);
+  String toast;
+  if (s.empty()) {
+    if (i >= 0) {
+      g_notes.erase(g_notes.begin() + i);
+      toast = "Note deleted: " + ref;
+    }
+  } else if (i >= 0) {
+    if (g_notes[i].text != s) {
+      g_notes[i].text = s;
+      toast = "Note saved: " + ref;
+    }
+  } else {
+    g_notes.push_back({g_nBook, g_nChapter, g_nVerse, s, ""});
+    sortNotes();
+    toast = "Note saved: " + ref;
+  }
+  if (!toast.isEmpty() && !saveNotes()) toast = "Could not save notes.txt to the SD card";
+  if (g_nBack == Screen::Notes) {
+    openNotesList();
+    return;
+  }
+  backToReader();
+  if (!toast.isEmpty()) showToast(toast);
+}
+
+void noteMoveLine(int delta) {
+  int x, y, w, h;
+  noteBox(x, y, w, h);
+  auto lines = noteLines(w - 2 * NOTE_PAD);
+  int li = noteCursorLine(lines);
+  int to = li + delta;
+  if (to < 0 || to >= (int)lines.size()) return;
+  g_canvas.setFont(noteFont());
+  int cx = g_canvas.textWidth(g_nText.substr(lines[li].start, g_nCursor - lines[li].start).c_str());
+  g_nCursor = notePosAt(lines[to], cx);
+}
+
+// A key from the on-screen keyboard (screen: true) or the Tab5 keyboard.
+void noteChar(int ch, bool screen) {
+  if (ch == 2) {  // Shift
+    g_nShift = !g_nShift;
+  } else if (ch == 8) {  // backspace: the whole character before the cursor
+    if (g_nCursor > 0) {
+      size_t p = g_nCursor - 1;
+      while (p > 0 && (g_nText[p] & 0xC0) == 0x80) p--;
+      g_nText.erase(p, g_nCursor - p);
+      g_nCursor = p;
+    }
+    g_nShift = noteAutoCap();
+  } else if (ch == tab5kb::DEL) {
+    if (g_nCursor < g_nText.size()) {
+      size_t p = g_nCursor + 1;
+      while (p < g_nText.size() && (g_nText[p] & 0xC0) == 0x80) p++;
+      g_nText.erase(g_nCursor, p - g_nCursor);
+    }
+  } else if (ch == tab5kb::LEFT) {
+    if (g_nCursor > 0) {
+      g_nCursor--;
+      while (g_nCursor > 0 && (g_nText[g_nCursor] & 0xC0) == 0x80) g_nCursor--;
+    }
+  } else if (ch == tab5kb::RIGHT) {
+    if (g_nCursor < g_nText.size()) {
+      g_nCursor++;
+      while (g_nCursor < g_nText.size() && (g_nText[g_nCursor] & 0xC0) == 0x80) g_nCursor++;
+    }
+  } else if (ch == tab5kb::UP || ch == tab5kb::DOWN) {
+    noteMoveLine(ch == tab5kb::UP ? -1 : 1);
+  } else if (ch == tab5kb::HOME || ch == tab5kb::END) {
+    g_nCursor = ch == tab5kb::HOME ? 0 : g_nText.size();
+  } else if ((ch == '\n' || ch == '\r' || (ch >= 32 && ch < 127)) && g_nText.size() < 4000) {
+    char c = ch == '\r' ? '\n' : (char)ch;
+    if (screen && g_nShift && c >= 'a' && c <= 'z') c = c - 'a' + 'A';
+    g_nText.insert(g_nCursor, 1, c);
+    g_nCursor++;
+    g_nShift = noteAutoCap();
+  }
+  g_dirty = true;
+}
+
+void noteKeys(std::vector<Key>& keys) {
+  keys.clear();
+  SeekGeom g = keyboardGeom(NOTE_KEY_ROWS);
+  int top = g.kbTop + KEY_GAP, kh = g.keyH, L = g.kbX, R = g.kbX + g.kbW;
+  int kw = (g.kbW - 11 * KEY_GAP) / 10;
+  // Top row: digits, or with Shift some punctuation.
+  const char* first = g_nShift ? "!()-;\"/&*+" : "1234567890";
+  int x = L + KEY_GAP;
+  for (const char* d = first; *d; d++, x += kw + KEY_GAP) keys.push_back({x, top, kw, kh, *d, nullptr});
+  top += kh + KEY_GAP;
+  for (int r = 0; r < 2; r++) {
+    const char* row = KEY_ROWS[r];
+    int n = strlen(row);
+    x = L + (g.kbW - (n * kw + (n - 1) * KEY_GAP)) / 2;
+    for (int i = 0; i < n; i++, x += kw + KEY_GAP)
+      keys.push_back({x, top, kw, kh, g_nShift ? toupper(row[i]) : row[i], nullptr});
+    top += kh + KEY_GAP;
+  }
+  // Shift, z..m, backspace.
+  int shiftW = kw + kw / 2;
+  keys.push_back({L + KEY_GAP, top, shiftW, kh, 2, "Shift"});
+  x = L + 2 * KEY_GAP + shiftW;
+  for (const char* c = KEY_ROWS[2]; *c; c++, x += kw + KEY_GAP)
+    keys.push_back({x, top, kw, kh, g_nShift ? toupper(*c) : *c, nullptr});
+  keys.push_back({x, top, R - KEY_GAP - x, kh, 8, nullptr});
+  top += kh + KEY_GAP;
+  // , . ? ' : space Return
+  x = L + KEY_GAP;
+  for (const char* c = ",.?':"; *c; c++, x += kw + KEY_GAP) keys.push_back({x, top, kw, kh, *c, nullptr});
+  int retW = kw * 2;
+  keys.push_back({R - KEY_GAP - retW, top, retW, kh, '\n', "Return"});
+  keys.push_back({x, top, R - KEY_GAP - retW - KEY_GAP - x, kh, ' ', "space"});
+}
+
+void noteTap(int x, int y) {
+  std::vector<Key> keys;
+  noteKeys(keys);
+  for (auto& k : keys) {
+    int g = KEY_GAP / 2 + 1;
+    if (x >= k.x - g && x < k.x + k.w + g && y >= k.y - g && y < k.y + k.h + g) {
+      noteChar(k.ch, true);
+      return;
+    }
+  }
+  // In the text box: put the cursor there.
+  int bx, by, bw, bh;
+  noteBox(bx, by, bw, bh);
+  if (x < bx || x >= bx + bw || y < by || y >= by + bh) return;
+  auto lines = noteLines(bw - 2 * NOTE_PAD);
+  int li = g_nFirst + (y - by - NOTE_PAD) / NOTE_LH;
+  li = constrain(li, 0, (int)lines.size() - 1);
+  g_nCursor = notePosAt(lines[li], x - bx - NOTE_PAD);
+  g_nShift = noteAutoCap();
+  g_dirty = true;
+}
+
+void drawNote(const Theme& t) {
+  g_canvas.fillScreen(t.bg);
+  SeekGeom g = keyboardGeom(NOTE_KEY_ROWS);
+  // The verse, small, above the note.
+  g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+  g_canvas.setTextColor(t.heading);
+  int y = BAR_H + 16;
+  std::string v = std::to_string(g_nVerse) + " " + g_nVerseText;
+  for (auto& l : seekLines(v, g.resW - 48, 2)) {
+    g_canvas.drawString(l.c_str(), g.resX + 24, y);
+    y += 34;
+  }
+  int bx, by, bw, bh;
+  noteBox(bx, by, bw, bh);
+  g_canvas.fillRoundRect(bx, by, bw, bh, 16, t.button);
+  g_canvas.drawRoundRect(bx, by, bw, bh, 16, t.line);
+  auto lines = noteLines(bw - 2 * NOTE_PAD);
+  int vis = std::max(1, (bh - 2 * NOTE_PAD) / NOTE_LH);
+  int li = noteCursorLine(lines);
+  if (li < g_nFirst) g_nFirst = li;
+  if (li >= g_nFirst + vis) g_nFirst = li - vis + 1;
+  if (g_nFirst > (int)lines.size() - vis) g_nFirst = std::max(0, (int)lines.size() - vis);
+  g_canvas.setFont(noteFont());
+  g_canvas.setClipRect(bx, by, bw, bh);
+  if (g_nText.empty()) {
+    g_canvas.setTextColor(t.heading);
+    g_canvas.drawString("What do you see in this verse?", bx + NOTE_PAD + 6, by + NOTE_PAD);
+  }
+  g_canvas.setTextColor(t.text);
+  for (int i = g_nFirst; i < (int)lines.size() && i < g_nFirst + vis; i++) {
+    int ly = by + NOTE_PAD + (i - g_nFirst) * NOTE_LH;
+    g_canvas.drawString(g_nText.substr(lines[i].start, lines[i].len).c_str(), bx + NOTE_PAD, ly);
+    if (i == li) {
+      int cx = bx + NOTE_PAD + g_canvas.textWidth(g_nText.substr(lines[i].start, g_nCursor - lines[i].start).c_str());
+      g_canvas.fillRect(cx, ly + 2, 3, NOTE_LH - 6, t.verseNum);
+    }
+  }
+  g_canvas.clearClipRect();
+  std::vector<Key> keys;
+  noteKeys(keys);
+  drawKeyboard(g, keys, t, -1, g_nShift ? 2 : -1);
+  drawHeader(t, verseRef(g_nBook, g_nChapter, g_nVerse));
+  for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+}
+
+// ---------------------------------------------------------------- Notes list
+
+constexpr int NOTE_EDIT_W = 120;  // the Edit area at the right of each row
+std::vector<std::string> g_notesShown;  // first lines of each note, for the list
+
+void layoutNotesList() {
+  g_notesShown.clear();
+  for (auto& n : g_notes) {
+    std::string s = n.text;
+    for (auto& c : s)
+      if (c == '\n') c = ' ';
+    g_notesShown.push_back(s);
+  }
+  g_scroll.stop();
+  g_scroll.pos = 0;
+  g_scroll.setMax(8 + (int)g_notes.size() * MARK_ROW_H - (H - BAR_H));
+}
+
+void openNotesList() {
+  leaveReader();
+  loadNotes();
+  layoutNotesList();
+  g_screen = Screen::Notes;
+  g_dirty = true;
+}
+
+void notesTap(int x, int y) {
+  int docY = y - BAR_H + (int)g_scroll.pos - 8;
+  if (docY < 0) return;
+  size_t i = docY / MARK_ROW_H;
+  if (i >= g_notes.size() || g_notes[i].book < 0) return;
+  Note n = g_notes[i];
+  if (x >= W - NOTE_EDIT_W) {
+    openNote(n.book, n.chapter, n.verse, "", Screen::Notes);
+    return;
+  }
+  openVerse(n.book, n.chapter, n.verse);
+}
+
+void drawNotesList(const Theme& t) {
+  g_canvas.fillScreen(t.bg);
+  int top = BAR_H, scroll = (int)g_scroll.pos;
+  if (g_notes.empty()) {
+    g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+    g_canvas.setTextColor(t.heading);
+    int y = top + 40;
+    for (auto& l : seekLines("No notes yet. In the reader, press and hold a verse and tap Write a note. A blue ribbon "
+                             "marks a verse with a note; tap it to read the note. Notes are kept in "
+                             "rootword/notes.txt on the SD card, which you can also read on a computer.",
+                             W - 80, 10)) {
+      g_canvas.drawString(l.c_str(), 40, y);
+      y += 40;
+    }
+  }
+  for (size_t i = 0; i < g_notes.size(); i++) {
+    int y = top + 8 + (int)i * MARK_ROW_H - scroll;
+    if (y > H || y + MARK_ROW_H < top) continue;
+    const Note& n = g_notes[i];
+    g_canvas.fillRect(18, y + 4, 8, 34, noteRibbon(g_night));  // the note ribbon
+    g_canvas.setFont(rwfont::bold(30));
+    g_canvas.setTextColor(t.verseNum);
+    g_canvas.drawString(n.book >= 0 ? verseRef(n.book, n.chapter, n.verse).c_str() : n.rawRef.c_str(), 40, y);
+    g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+    g_canvas.setTextColor(t.text);
+    int ly = y + 46;
+    for (auto& l : seekLines(g_notesShown[i], W - 72 - NOTE_EDIT_W, 2)) {
+      g_canvas.drawString(l.c_str(), 40, ly);
+      ly += 38;
+    }
+    if (n.book >= 0) {
+      g_canvas.setFont(rwfont::bold(26));
+      g_canvas.setTextColor(t.heading);
+      g_canvas.setTextDatum(textdatum_t::middle_center);
+      g_canvas.drawString("Edit", W - NOTE_EDIT_W / 2 - 10, y + MARK_ROW_H / 2 - 10);
+      g_canvas.setTextDatum(textdatum_t::top_left);
+    }
+    g_canvas.drawFastHLine(32, y + MARK_ROW_H - 12, W - 64, t.line);
+  }
+  drawHeader(t, "Notes");
+  for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+}
+
+// ---------------------------------------------------------------- Study
+
+// The Study page: the two practices, then the guides from rootword/study.
+std::vector<study::Guide> g_guides;
+struct StudyRow {
+  int kind;  // 0: Chapter and Verse, 1: Books in order, 2: a guide
+  int guide;
+  int y, h;
+};
+std::vector<StudyRow> g_studyRows;
+int g_studyH = 0, g_studyGuidesY = 0;
+int g_guide = 0;  // the guide being read
+
+void layoutStudy() {
+  g_studyRows.clear();
+  int x = colX(), w = colW(), textW = w - 40 - 40;
+  const lgfx::IFont* small = rwfont::body(0, rwfont::REGULAR);
+  int y = 20 + 50;  // "Practice" heading
+  const char* about[2] = {"A verse is shown: find its book, chapter and verse. Learn to tell anyone where to read it.",
+                          "Learn the order of the 66 books, so any book is quick to find."};
+  for (int k = 0; k < 2; k++) {
+    int h = 70 + 34 * (int)wrap(about[k], small, textW).size();
+    g_studyRows.push_back({k, -1, y, h});
+    y += h + 14;
+  }
+  y += 50;  // "Ways to study" heading
+  g_studyGuidesY = y;
+  for (size_t i = 0; i < g_guides.size(); i++) {
+    int h = 70 + 34 * (int)wrap(g_guides[i].about, small, textW).size();
+    g_studyRows.push_back({2, (int)i, y, h});
+    y += h + 14;
+  }
+  if (g_guides.empty()) y += 4 * 40;
+  g_studyH = y + 30;
+  (void)x;
+}
+
+void openStudy() {
+  leaveReader();
+  g_guides = study::guides(*g_pack.storage(), g_pack.root());
+  layoutStudy();
+  g_scroll.stop();
+  g_scroll.pos = 0;
+  g_scroll.setMax(g_studyH - (H - BAR_H));
+  g_screen = Screen::Study;
+  g_dirty = true;
+}
+
+void drawStudy(const Theme& t) {
+  g_canvas.fillScreen(t.bg);
+  int top = BAR_H, y0 = top - (int)g_scroll.pos, x = colX(), w = colW();
+  g_canvas.setClipRect(0, top, W, H - top);
+  const lgfx::IFont* small = rwfont::body(0, rwfont::REGULAR);
+  g_canvas.setFont(rwfont::bold(26));
+  g_canvas.setTextColor(t.heading);
+  g_canvas.drawString("Practice", x + 10, y0 + 26);
+  g_canvas.drawString("Ways to study", x + 10, y0 + g_studyGuidesY - 44);
+  if (g_guides.empty()) {
+    g_canvas.setFont(small);
+    int ly = y0 + g_studyGuidesY + 10;
+    for (auto& l : wrap("No guides on the SD card yet. Copy the study folder into the rootword folder on the card.",
+                        small, w - 40)) {
+      g_canvas.drawString(l.c_str(), x + 10, ly);
+      ly += 40;
+    }
+  }
+  for (auto& r : g_studyRows) {
+    int ry = y0 + r.y;
+    if (ry > H || ry + r.h < top) continue;
+    g_canvas.fillRoundRect(x, ry, w, r.h, 16, t.button);
+    g_canvas.drawRoundRect(x, ry, w, r.h, 16, t.line);
+    String title = r.kind == 0 ? String("Chapter and Verse") : r.kind == 1 ? String("Books in Order")
+                                                                            : g_guides[r.guide].title;
+    String about = r.kind == 0 ? String("A verse is shown: find its book, chapter and verse. Learn to tell anyone "
+                                        "where to read it.")
+                   : r.kind == 1 ? String("Learn the order of the 66 books, so any book is quick to find.")
+                                 : g_guides[r.guide].about;
+    g_canvas.setFont(rwfont::bold(30));
+    g_canvas.setTextColor(t.buttonText);
+    g_canvas.drawString(title.c_str(), x + 20, ry + 18);
+    g_canvas.setFont(small);
+    g_canvas.setTextColor(t.heading);
+    int ly = ry + 62;
+    for (auto& l : wrap(about, small, w - 80)) {
+      g_canvas.drawString(l.c_str(), x + 20, ly);
+      ly += 34;
+    }
+    g_canvas.setFont(rwfont::bold(36));
+    g_canvas.setTextColor(t.buttonText);
+    g_canvas.setTextDatum(textdatum_t::middle_right);
+    g_canvas.drawString("\xE2\x80\xBA", x + w - 24, ry + r.h / 2);  // ›
+    g_canvas.setTextDatum(textdatum_t::top_left);
+  }
+  g_canvas.clearClipRect();
+  drawHeader(t, "Study");
+  for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+}
+
+void openGuide(int i);
+void openPractice(int mode);
+
+void studyTap(int x, int y) {
+  if (y < BAR_H) return;
+  int docY = y - BAR_H + (int)g_scroll.pos;
+  for (auto& r : g_studyRows) {
+    if (docY < r.y || docY >= r.y + r.h || x < colX() || x >= colX() + colW()) continue;
+    if (r.kind == 2) openGuide(r.guide);
+    else openPractice(r.kind);
+    return;
+  }
+}
+
+// A guide: its text, with "Try it" buttons at the bottom.
+verseref::Ref g_guideRef;
+bool g_guideHasRef = false;
+
+void openGuide(int i) {
+  g_guide = i;
+  const study::Guide& gd = g_guides[i];
+  g_doc.clear();
+  const lgfx::IFont* body = rwfont::body(1, rwfont::REGULAR);
+  g_doc.para(gd.title.c_str(), rwfont::bold(40), Doc::ACCENT, 10);
+  if (!gd.about.isEmpty()) g_doc.para(gd.about.c_str(), rwfont::body(0, rwfont::ITALIC), Doc::MUTED, 8);
+  std::string para;
+  auto flush = [&]() {
+    if (!para.empty()) g_doc.para(para, body, Doc::BODY, 18);
+    para.clear();
+  };
+  for (auto& raw : gd.body) {
+    String line = raw;
+    line.trim();
+    if (line.isEmpty()) {
+      flush();
+    } else if (line.startsWith("## ")) {
+      flush();
+      g_doc.para(line.substring(3).c_str(), rwfont::bold(30), Doc::ACCENT, 30);
+    } else if (line.startsWith("- ")) {
+      flush();
+      g_doc.para(std::string("\xE2\x80\xA2  ") + line.substring(2).c_str(), body, Doc::BODY, 10);
+    } else {
+      if (!para.empty()) para += ' ';
+      para += line.c_str();
+    }
+  }
+  flush();
+  g_guideHasRef = !gd.read.isEmpty() && readRef(gd.read, g_guideRef);
+  showDoc(Screen::Guide, "Study");
+  if (g_guideHasRef || !gd.note.isEmpty()) g_scroll.setMax(g_doc.contentHeight() - (H - 2 * BAR_H));
+}
+
+bool guideBar() {
+  return g_screen == Screen::Guide &&
+         (g_guideHasRef || (features::on(features::NOTES) && !g_guides.empty() && !g_guides[g_guide].note.isEmpty()));
+}
+
+void guideRead() {
+  if (!g_guideHasRef) return;
+  openVerse(g_guideRef.book, g_guideRef.chapter, g_guideRef.verse);
+}
+
+// Start a note with the guide's headings, on the guide's passage (or the
+// verse at the top of the reader if the guide has none).
+void guideNote() {
+  const study::Guide& gd = g_guides[g_guide];
+  std::string tmpl;
+  int start = 0;
+  String n = gd.note;
+  while (start <= (int)n.length()) {
+    int bar = n.indexOf('|', start);
+    if (bar < 0) bar = n.length();
+    String h = n.substring(start, bar);
+    h.trim();
+    if (!h.isEmpty()) {
+      if (!tmpl.empty()) tmpl += "\n\n";
+      tmpl += h.c_str();
+      tmpl += " ";
+    }
+    start = bar + 1;
+  }
+  if (g_guideHasRef) {
+    openVerse(g_guideRef.book, g_guideRef.chapter, g_guideRef.verse);
+    if (g_screen != Screen::Reader) return;
+    openNote(g_guideRef.book, g_guideRef.chapter, g_guideRef.verse, tmpl, Screen::Reader);
+  } else {
+    backToReader();
+    int v = g_reader.verseAt((int)g_scroll.pos);
+    openNote(g_book, g_chapter, g_reader.verse(v).number, tmpl, Screen::Reader);
+  }
+}
+
+// ---------------------------------------------------------------- Chapter and Verse practice
+
+// Chapter and Verse: a verse is shown; pick its book, then its chapter, then
+// its verse, from four choices each. Books in Order: which book comes next?
+struct PracticeRef {
+  int book, chapter, first, last;
+};
+std::vector<PracticeRef> g_pPool;
+int g_pMode = 0;        // 0: Chapter and Verse, 1: Books in Order
+int g_pStep = 0;        // Chapter and Verse: 0 book, 1 chapter, 2 verse, 3 found. Books: 0 asking, 1 found
+PracticeRef g_pQ{0, 1, 1, 1};
+int g_pLastPick = -1;
+std::string g_pText;
+int g_pChoice[4];
+int g_pCount = 0;
+uint8_t g_pWrong = 0;   // choices already tried
+int g_pMisses = 0;      // wrong picks for this question
+int g_pAsked = 0, g_pFirstTry = 0;
+String g_pMsg;
+bool g_pMsgGood = true;
+std::vector<Button> g_pButtons;
+
+const char* FAMOUS[] = {"Genesis 1:1",  "Joshua 1:9",     "Psalm 23:1",     "Psalm 119:105", "Proverbs 3:5-6",
+                        "Isaiah 40:31", "Jeremiah 29:11", "Micah 6:8",      "Matthew 6:33",  "Matthew 28:19",
+                        "John 1:1",     "John 3:16",      "John 14:6",      "Romans 3:23",   "Romans 8:28",
+                        "1 Corinthians 13:4", "Galatians 5:22", "Ephesians 2:8-9", "Philippians 4:13",
+                        "Hebrews 11:1", "James 1:5",      "1 John 1:9",     "Revelation 21:4"};
+
+void buildPracticePool() {
+  g_pPool.clear();
+  auto add = [&](int b, int c, int f, int l) {
+    for (auto& p : g_pPool)
+      if (p.book == b && p.chapter == c && p.first == f) return;
+    g_pPool.push_back({b, c, f, l});
+  };
+  // Your own verses first: bookmarks, notes and highlights.
+  loadBookmarks();
+  for (auto& m : g_marks) add(m.book, m.chapter, m.verse, m.verse);
+  loadNotes();
+  for (auto& n : g_notes)
+    if (n.book >= 0) add(n.book, n.chapter, n.verse, n.verse);
+  loadHighlights();
+  for (auto& h : g_hls) add(h.book, h.chapter, h.verse, h.verse);
+  // Then the Daily Bread verses, or a few well-known ones without that file.
+  File f = g_pack.storage()->open(g_pack.root() + "/dailybread.txt", FILE_READ);
+  verseref::Ref r;
+  if (f) {
+    while (f.available()) {
+      String line = f.readStringUntil('\n');
+      line.trim();
+      if (line.isEmpty() || line.startsWith("#")) continue;
+      if (readRef(line, r)) add(r.book, r.chapter, r.verse, r.lastVerse);
+    }
+    f.close();
+  }
+  if (g_pPool.size() < 10)
+    for (const char* s : FAMOUS)
+      if (readRef(s, r)) add(r.book, r.chapter, r.verse, r.lastVerse);
+}
+
+// Four choices: the answer and up to three others in [lo, hi], mostly near it.
+void pickChoices(int answer, int lo, int hi, int spread) {
+  std::vector<int> c{answer};
+  if (hi - lo + 1 <= 4) {
+    c.clear();
+    for (int i = lo; i <= hi; i++) c.push_back(i);
+  } else {
+    for (int tries = 0; c.size() < 4 && tries < 200; tries++) {
+      int a = tries < 40 ? std::max(lo, answer - spread) : lo, b = tries < 40 ? std::min(hi, answer + spread) : hi;
+      int v = a + (int)(esp_random() % (uint32_t)(b - a + 1));
+      if (std::find(c.begin(), c.end(), v) == c.end()) c.push_back(v);
+    }
+  }
+  std::sort(c.begin(), c.end());
+  g_pCount = (int)c.size();
+  for (int i = 0; i < g_pCount; i++) g_pChoice[i] = c[i];
+  g_pWrong = 0;
+}
+
+void layoutPractice();
+
+void nextQuestion() {
+  g_pButtons.clear();
+  g_pCount = 0;
+  g_pMisses = 0;
+  g_pMsg = "";
+  g_pStep = 0;
+  if (g_pMode == 1) {
+    int t;
+    do t = 1 + (int)(esp_random() % 65); while (t == g_pLastPick);
+    g_pLastPick = t;
+    g_pQ = {t, 1, 1, 1};
+    pickChoices(t, 0, 65, 6);
+  } else {
+    if (g_pPool.empty()) return;
+    int i;
+    do i = (int)(esp_random() % g_pPool.size()); while (i == g_pLastPick && g_pPool.size() > 1);
+    g_pLastPick = i;
+    g_pQ = g_pPool[i];
+    g_pText.clear();
+    for (int v = g_pQ.first; v <= g_pQ.last && v < g_pQ.first + 3; v++) {
+      if (!g_pText.empty()) g_pText += ' ';
+      g_pText += verseText(g_pQ.book, g_pQ.chapter, v);
+    }
+    pickChoices(g_pQ.book, 0, 65, 8);
+  }
+  layoutPractice();
+  g_dirty = true;
+}
+
+void openPractice(int mode) {
+  g_pMode = mode;
+  g_pLastPick = -1;
+  g_pAsked = g_pFirstTry = 0;
+  if (mode == 0) buildPracticePool();
+  g_screen = Screen::Practice;
+  g_scroll.stop();
+  nextQuestion();
+}
+
+String choiceLabel(int v) {
+  if (g_pMode == 1 || g_pStep == 0) return g_pack.book(v).name;
+  return g_pStep == 1 ? "Chapter " + String(v) : "Verse " + String(v);
+}
+
+// The reference found so far: "John 3:__".
+String practiceSoFar() {
+  const PracticeRef& q = g_pQ;
+  String book = g_pStep >= 1 ? g_pack.book(q.book).name : String("____");
+  String ch = g_pStep >= 2 ? String(q.chapter) : String("__");
+  String v = g_pStep >= 3 ? String(q.first) + (q.last > q.first ? "-" + String(q.last) : String("")) : String("__");
+  return book + " " + ch + ":" + v;
+}
+
+// Choice buttons (or Open it / Next when found), at the bottom of the screen.
+void layoutPractice() {
+  g_pButtons.clear();
+  bool land = W > H;
+  int x = colX(), w = colW(), bh = land ? 84 : 112, gap = 16;
+  bool found = (g_pMode == 0 && g_pStep == 3) || (g_pMode == 1 && g_pStep == 1);
+  int rows = found ? 1 : (g_pCount + 1) / 2;
+  int y = H - 24 - rows * bh - (rows - 1) * gap;
+  if (found) {
+    if (g_pMode == 0) {
+      int hw = (w - gap) / 2;
+      g_pButtons.push_back({(int16_t)x, (int16_t)y, (int16_t)hw, (int16_t)bh, 200, "Open it"});
+      g_pButtons.push_back({(int16_t)(x + hw + gap), (int16_t)y, (int16_t)hw, (int16_t)bh, 201, "Next verse"});
+    } else {
+      g_pButtons.push_back({(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)bh, 201, "Next book"});
+    }
+    return;
+  }
+  int hw = (w - gap) / 2;
+  for (int i = 0; i < g_pCount; i++) {
+    int bx = x + (i % 2) * (hw + gap), by = y + (i / 2) * (bh + gap);
+    g_pButtons.push_back({(int16_t)bx, (int16_t)by, (int16_t)hw, (int16_t)bh, 300 + i, choiceLabel(g_pChoice[i])});
+  }
+}
+
+void practicePick(int i) {
+  if (i < 0 || i >= g_pCount || (g_pWrong & (1 << i))) return;
+  int v = g_pChoice[i];
+  const PracticeRef& q = g_pQ;
+  if (g_pMode == 1) {
+    if (v == q.book) {
+      g_pStep = 1;
+      g_pAsked++;
+      if (!g_pMisses) g_pFirstTry++;
+      g_pMsg = "Yes. " + bookPlace(v);
+      g_pMsgGood = true;
+    } else {
+      g_pWrong |= 1 << i;
+      g_pMisses++;
+      g_pMsg = "Not quite. " + g_pack.book(v).name + " is book " + String(v + 1) + ", so look " +
+               (v < q.book ? "further on." : "further back.");
+      g_pMsgGood = false;
+    }
+    layoutPractice();
+    g_dirty = true;
+    return;
+  }
+  int answer = g_pStep == 0 ? q.book : g_pStep == 1 ? q.chapter : q.first;
+  if (v != answer) {
+    g_pWrong |= 1 << i;
+    g_pMisses++;
+    g_pMsgGood = false;
+    if (g_pStep == 0)
+      g_pMsg = (v < 39) != (q.book < 39) ? String("Not quite. A hint: it is in the ") + (q.book < 39 ? "Old" : "New") +
+                                               " Testament."
+                                         : String("Not quite. A hint: it is in ") + study::bookGroup(q.book) + ".";
+    else
+      g_pMsg = String("Not quite: it is a ") + (answer > v ? "later " : "earlier ") +
+               (g_pStep == 1 ? "chapter." : "verse.");
+    layoutPractice();
+    g_dirty = true;
+    return;
+  }
+  g_pMsgGood = true;
+  const Book& b = g_pack.book(q.book);
+  if (g_pStep == 0) {
+    g_pMsg = "Yes, " + b.name + ". " + bookPlace(q.book);
+    if (b.chapters == 1) {
+      g_pMsg += " It has only one chapter, so people just say the verse.";
+      g_pStep = 2;
+      int n = g_pack.versesInChapter(g_pack.chapterIndex(q.book, 1));
+      pickChoices(q.first, 1, n, 5);
+    } else {
+      g_pStep = 1;
+      pickChoices(q.chapter, 1, b.chapters, 6);
+    }
+  } else if (g_pStep == 1) {
+    g_pMsg = "Yes, chapter " + String(q.chapter) + " of " + String(b.chapters) + ".";
+    g_pStep = 2;
+    pickChoices(q.first, 1, g_pack.versesInChapter(g_pack.chapterIndex(q.book, q.chapter)), 5);
+  } else {
+    g_pStep = 3;
+    g_pAsked++;
+    if (!g_pMisses) g_pFirstTry++;
+    g_pMsg = "Say it: " + sayRef(q.book, q.chapter, q.first) +
+             (q.last > q.first ? String(" to ") + String(q.last) : String("")) + ".";
+  }
+  layoutPractice();
+  g_dirty = true;
+}
+
+void practiceTap(int x, int y) {
+  for (auto& b : g_pButtons) {
+    if (!b.contains(x, y)) continue;
+    if (b.id == 200) openVerse(g_pQ.book, g_pQ.chapter, g_pQ.first);
+    else if (b.id == 201) nextQuestion();
+    else practicePick(b.id - 300);
+    return;
+  }
+}
+
+void drawPractice(const Theme& t) {
+  g_canvas.fillScreen(t.bg);
+  int x = colX(), w = colW();
+  int y = BAR_H + 30;
+  int bottom = g_pButtons.empty() ? H : g_pButtons.front().y - 20;
+  const lgfx::IFont* small = rwfont::body(0, rwfont::REGULAR);
+  if (g_pMode == 0 && g_pPool.empty()) {
+    g_canvas.setFont(small);
+    g_canvas.setTextColor(t.heading);
+    for (auto& l : wrap("No verses to practise with. Copy dailybread.txt into the rootword folder on the card.", small, w)) {
+      g_canvas.drawString(l.c_str(), x, y);
+      y += 40;
+    }
+  } else if (g_pMode == 0) {
+    drawCentered(practiceSoFar(), y + 24, rwfont::bold(40), t.verseNum);
+    y += 70;
+    const char* ask[] = {"Which book is it in?", "Which chapter?", "Which verse?", "Found it!"};
+    drawCentered(ask[g_pStep], y + 18, rwfont::bold(30), t.heading);
+    y += 56;
+    // The verse, as much as fits above the message.
+    const lgfx::IFont* f = rwfont::body(W > H ? 0 : 1, rwfont::REGULAR);
+    int lh = W > H ? 38 : 44;
+    int msgLines = g_pMsg.isEmpty() ? 0 : (int)wrap(g_pMsg, small, w).size();
+    g_canvas.setFont(f);
+    int room = (bottom - y - msgLines * 38 - 30 - (g_pAsked ? 40 : 0)) / lh;
+    g_canvas.setTextColor(t.text);
+    for (auto& l : seekLines("\xE2\x80\x9C" + g_pText + "\xE2\x80\x9D", w, std::max(1, room))) {
+      g_canvas.drawString(l.c_str(), x, y);
+      y += lh;
+    }
+    y += 20;
+  } else {
+    // Books in Order: the books before it.
+    int tb = g_pQ.book;
+    String before;
+    for (int b = std::max(0, tb - 3); b < tb; b++) before += g_pack.book(b).name + ",  ";
+    drawCentered(g_pStep == 1 ? before + g_pack.book(tb).name : before + "...", y + 24,
+                 rwfont::bold(W > H ? 30 : 28), t.verseNum);
+    y += 70;
+    drawCentered(g_pStep == 1 ? "Found it!" : "Which book comes next?", y + 18, rwfont::bold(30), t.heading);
+    y += 70;
+  }
+  if (!g_pMsg.isEmpty()) {
+    int stop = bottom - (g_pAsked ? 40 : 0);
+    auto lines = wrap(g_pMsg, small, w);
+    g_canvas.setFont(small);
+    g_canvas.setTextColor(g_pMsgGood ? t.verseNum : t.red);
+    for (auto& l : lines) {
+      if (y > stop - 38) break;
+      g_canvas.drawString(l.c_str(), x, y);
+      y += 38;
+    }
+  }
+  if (g_pAsked) {  // the score, just above the buttons
+    g_canvas.setFont(rwfont::bold(22));
+    g_canvas.setTextColor(t.heading);
+    g_canvas.setTextDatum(textdatum_t::bottom_center);
+    String sc = "Found on the first try: " + String(g_pFirstTry) + " of " + String(g_pAsked);
+    g_canvas.drawString(sc.c_str(), W / 2, bottom + 6);
+    g_canvas.setTextDatum(textdatum_t::top_left);
+  }
+  for (int i = 0; i < (int)g_pButtons.size(); i++) {
+    const Button& b = g_pButtons[i];
+    if (b.id >= 300 && (g_pWrong & (1 << (b.id - 300)))) {
+      Theme s = t;
+      s.button = t.bg;
+      s.buttonText = t.line;
+      drawButtonFit(b, s);
+    } else if (b.id == 201 || b.id == 200) {
+      if (b.id == 201) drawButtonStrong(b, t);
+      else drawButtonFit(b, t);
+    } else {
+      drawButtonFit(b, t);
+    }
+  }
+  drawHeader(t, g_pMode == 0 ? "Chapter and Verse" : "Books in Order");
+  for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+}
+
+// Tell the reader which verses of the open chapter have a bookmark, a note or a highlight.
+void refreshMarks() {
+  int n = g_pack.versesInChapter(g_pack.chapterIndex(g_book, g_chapter));
+  std::vector<uint8_t> m;
+  std::vector<uint32_t> h;
+  bool marks = features::on(features::BOOKMARKS), notes = features::on(features::NOTES);
+  if (marks || notes) m.assign(n, 0);
+  if (marks) {
+    loadBookmarks();
+    for (auto& b : g_marks)
+      if (b.book == g_book && b.chapter == g_chapter && b.verse >= 1 && b.verse <= n) m[b.verse - 1] |= Reader::MARK_BOOKMARK;
+  }
+  if (notes) {
+    loadNotes();
+    for (auto& x : g_notes)
+      if (x.book == g_book && x.chapter == g_chapter && x.verse >= 1 && x.verse <= n) m[x.verse - 1] |= Reader::MARK_NOTE;
+  }
+  if (features::on(features::HIGHLIGHTS)) {
+    loadHighlights();
+    h.assign(n, 0);
+    for (auto& x : g_hls)
+      if (x.book == g_book && x.chapter == g_chapter && x.verse >= 1 && x.verse <= n) h[x.verse - 1] = hlColor(x.color, g_night);
+  }
+  g_reader.setMarked(m);
+  g_reader.setHighlights(h);
+  if (g_night) g_reader.setHighlightInk(HL_NIGHT_TEXT, HL_NIGHT_ITALIC, HL_NIGHT_RED);
+  else g_reader.setHighlightInk(0, 0, 0);
+  g_reader.setNoteColor(noteRibbon(g_night));
 }
 
 // ---------------------------------------------------------------- Shema and Lamplight
@@ -2000,6 +3376,21 @@ void handleKeys() {
       applyBrightness();
       continue;  // the waking key does nothing else
     }
+    if (g_screen == Screen::Note) {
+      if (k == tab5kb::ESC) onButton(BTN_BACK);
+      else if (k == tab5kb::ENTER) noteChar('\n', false);
+      else noteChar(k, false);
+      continue;
+    }
+    if (g_screen == Screen::Practice && k >= '1' && k <= '4') {
+      practicePick(k - '1');
+      continue;
+    }
+    if (g_screen == Screen::Practice && k == tab5kb::ENTER) {
+      for (auto& b : g_pButtons)
+        if (b.id == 201) nextQuestion();
+      continue;
+    }
     int view = (g_screen == Screen::Seek ? seekResultsBottom() - seekResultsTop()
                 : g_screen == Screen::Reader ? H - 2 * BAR_H
                                              : H - BAR_H);
@@ -2054,9 +3445,19 @@ void onButton(int id) {
     case BTN_SETTINGS: openSettings(); break;
     case BTN_SEEK: openSeek(); break;
     case BTN_BOOKMARKS: openBookmarks(); break;
+    case BTN_NOTES: openNotesList(); break;
+    case BTN_STUDY: openStudy(); break;
+    case BTN_GUIDE_READ: guideRead(); break;
+    case BTN_GUIDE_NOTE: guideNote(); break;
     case BTN_LISTEN: listen(); break;
     case BTN_BACK:
-      if (g_screen == Screen::Chapters) {
+      if (g_screen == Screen::Note) {
+        noteDone();
+      } else if (g_screen == Screen::Notes || g_screen == Screen::Study) {
+        openBooks();
+      } else if (g_screen == Screen::Guide || g_screen == Screen::Practice) {
+        openStudy();
+      } else if (g_screen == Screen::Chapters) {
         openBooks();
       } else if (g_screen == Screen::Settings) {
         openBooks();
@@ -2080,6 +3481,10 @@ void handleInput() {
   if (g_screen == Screen::Seek) {  // only the results scroll
     top = seekResultsTop();
     bottom = seekResultsBottom();
+  } else if (g_screen == Screen::Verse || g_screen == Screen::Note || g_screen == Screen::Practice) {
+    top = bottom = 0;  // nothing scrolls
+  } else if ((g_screen == Screen::Books && booksBar()) || guideBar()) {
+    bottom = H - BAR_H;
   }
   if (g_scroll.update(tap, top, bottom)) {
     g_scrolled = true;
@@ -2110,6 +3515,26 @@ void handleInput() {
     bookmarksTap(tap.x, tap.y);
     return;
   }
+  if (g_screen == Screen::Verse) {
+    verseMenuTap(tap.x, tap.y);
+    return;
+  }
+  if (g_screen == Screen::Note) {
+    noteTap(tap.x, tap.y);
+    return;
+  }
+  if (g_screen == Screen::Notes) {
+    notesTap(tap.x, tap.y);
+    return;
+  }
+  if (g_screen == Screen::Study) {
+    studyTap(tap.x, tap.y);
+    return;
+  }
+  if (g_screen == Screen::Practice) {
+    practiceTap(tap.x, tap.y);
+    return;
+  }
   if (tap.y < top || tap.y >= bottom) return;
   if (g_screen == Screen::Reader) {
     // Daily Bread: the card above the chapter.
@@ -2122,11 +3547,20 @@ void handleInput() {
       }
     }
     int verse, word;
-    // Bookmarks: press and hold a verse to keep it (or let it go).
-    if (tap.held && features::on(features::BOOKMARKS) &&
-        g_reader.wordAt(tap.x, tap.y - BAR_H + (int)g_scroll.pos, verse, word)) {
-      toggleBookmark(verse);
+    // Press and hold a verse: the verse menu (bookmark, note, highlight).
+    if (tap.held && verseMenuOn() && g_reader.wordAt(tap.x, docY, verse, word)) {
+      openVerseMenu(verse);
       return;
+    }
+    // Notes: tap the blue ribbon (or the verse number beside it) to read the note.
+    if (!tap.held && features::on(features::NOTES) && tap.x < g_reader.marginRight()) {
+      for (int vi : g_reader.numbersOnLine(docY)) {
+        int vn = g_reader.verse(vi).number;
+        if (findNote(g_book, g_chapter, vn) >= 0) {
+          openNote(g_book, g_chapter, vn, "", Screen::Reader);
+          return;
+        }
+      }
     }
     // Wellspring: tap a word to see the Greek or Hebrew behind it.
     if (features::on(features::WELLSPRING) &&
