@@ -101,3 +101,12 @@ Piper en_GB-vctk-medium p265, CSTR VCTK Corpus, University of Edinburgh (CC BY 4
 Seek: Nave's Topical Bible, R. A. Torrey's New Topical Textbook and the Treasury of
 Scripture Knowledge (public domain, CrossWire SWORD modules); word meanings from model2vec
 potion-retrieval-32M (MIT licence, Minish Lab). See `seek/LICENSES.txt` in the Seek index.
+
+## Licence
+
+Root Word's firmware and tools are free software under the GNU General Public
+License, version 3 (see [LICENSE](LICENSE)): anyone may use, study, change and
+share them, and copies and changed versions must stay under the same licence.
+The documentation (`docs/`) and the Study guides (`sdcard-extra/study/`) are
+under Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0). The Bible
+text, word data, fonts and voices keep their own licences, listed in Credits.

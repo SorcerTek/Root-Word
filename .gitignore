@@ -17,3 +17,6 @@ __pycache__/
 
 # Scratch
 *.diff
+
+# Source art kept off GitHub
+art/Daily Bread/

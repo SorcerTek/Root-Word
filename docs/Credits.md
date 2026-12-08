@@ -40,13 +40,23 @@ Both fonts are licensed under the SIL Open Font License, Version 1.1 (<https://s
 - **King James Audio**: recording by AudioTreasure.com (www.audiotreasure.com).
 - **Bella, George, Lewis and Nevaeh**: made with Kokoro-82M by hexgrad (Apache 2.0), voices af_bella, bm_george + bm_lewis, bm_george and af_heart.
 - **Ruby**: made with Piper (en_GB-vctk-medium, speaker p265), trained on the CSTR VCTK Corpus, University of Edinburgh (CC BY 4.0).
-- MP3 decoding by minimp3 (CC0).
 
 ## Seek
 
 Nave's Topical Bible, R. A. Torrey's New Topical Textbook and the Treasury of Scripture Knowledge (public domain), and the model2vec potion-retrieval-32M word meanings (MIT licence, Minish Lab).
 
+## Software
+
+- **M5Unified** and **M5GFX** by M5Stack (MIT licence), for the Tab5's screen, touch, sound and power.
+- **Arduino core for the ESP32** (arduino-esp32, LGPL-2.1) and **ESP-IDF** by Espressif (Apache 2.0), built with PlatformIO.
+- **minimp3** by lieff (CC0), for playing the Shema voices.
+
+## Root Word itself
+
+Root Word's firmware and tools: GNU General Public License, version 3. These docs and the Study guides: CC BY-SA 4.0.
+
 ## Licences
 
 - CC BY 4.0: <https://creativecommons.org/licenses/by/4.0/>
 - CC BY-SA: <https://creativecommons.org/licenses/by-sa/4.0/>
+- GPL-3.0: <https://www.gnu.org/licenses/gpl-3.0.html>
