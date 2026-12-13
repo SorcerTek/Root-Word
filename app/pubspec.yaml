@@ -1,0 +1,42 @@
+name: root_word
+description: Root Word for Mac and Android - the King James Bible with the Greek and Hebrew behind it, read aloud.
+publish_to: 'none'
+version: 1.0.0+4
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.3.0
+  just_audio: ^0.9.40
+  file_picker: ^8.1.0
+  path_provider: ^2.1.0
+  scrollable_positioned_list: ^0.3.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/boot/
+    - assets/art/
+    - assets/meaning/
+    - assets/pack/
+    - assets/pack/seek/
+    - assets/pack/study/
+  fonts:
+    - family: Gentium
+      fonts:
+        - asset: assets/fonts/GentiumPlus-Regular.ttf
+        - asset: assets/fonts/GentiumPlus-Italic.ttf
+          style: italic
+        - asset: assets/fonts/GentiumPlus-Bold.ttf
+          weight: 700
+    - family: NotoSerifHebrew
+      fonts:
+        - asset: assets/fonts/NotoSerifHebrew.ttf

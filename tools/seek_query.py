@@ -13,7 +13,9 @@ import numpy as np
 K = 30          # rank fusion constant
 DEPTH = 200     # how deep each list counts
 W_WORDS, W_TOPICS, W_WORDTOPIC, W_STRONG, W_MEANING = 1.0, 1.5, 0.7, 3.0, 0.8
-W_PAIR = 0.02  # each pair of the question's words found side by side in a verse
+W_PAIR = 0.05  # each pair of the question's words found side by side in a verse
+W_COVER = 0.06  # how much of the question's own words a verse holds (squared share)
+RERANK = 300    # how many of the best verses the pairs and the share are checked in
 RESULTS = 20
 SAID = ("said", "say", "says", "saying", "told", "taught", "claimed", "declared", "spoke")
 WHO = ("jesus", "christ", "lord", "he")
@@ -21,6 +23,29 @@ WHO = ("jesus", "christ", "lord", "he")
 
 MODERN_V = {"thee": "you", "thou": "you", "thy": "your", "thine": "your", "ye": "you", "charity": "love",
             "armour": "armor", "saith": "says", "hath": "has"}
+
+
+# Everyday words -> the KJV's own, added to the question ("worry" -> "thought careful").
+MODERN_Q = {
+    "tomorrow": "morrow", "brag": "boast vaunt", "brags": "boast vaunt", "bragging": "boast vaunt",
+    "anonymous": "secret", "anonymously": "secret", "privately": "secret", "secretly": "secret",
+    "generous": "liberal bountiful", "generosity": "liberal bountiful", "scared": "afraid fear", "rooster": "cock",
+    "dad": "father", "mom": "mother", "worry": "thought careful", "worrying": "thought careful",
+    "anxious": "careful", "anxiety": "careful", "others": "men", "needy": "poor", "everyone": "every man",
+    "anyone": "any man", "donkey": "ass", "charity": "alms", "donate": "give alms", "donation": "gift alms",
+    "giving": "give",
+}
+# Words about the asking, not the passage ("where in the bible does it talk about ...").
+FILLER = set("bible verse verses passage passages scripture scriptures talks talk talking says mentions mention "
+             "mentioned find looking remember something somewhere about where part chapter tells telling story kjv".split())
+
+
+def stem(w):
+    """A rough root, so "giveth", "giving" and "gives" meet."""
+    for suf, rep in (("ies", "y"), ("eth", ""), ("est", ""), ("ing", ""), ("ed", ""), ("es", ""), ("s", "")):
+        if w.endswith(suf) and len(w) - len(suf) >= 3:
+            return w[:-len(suf)] + rep
+    return w
 
 
 STOPQ = set("a an the and or of to in on at by for with from is are was were be been am i me my we us our you your he him "
@@ -117,9 +142,11 @@ class Seek:
         s = re.sub(r"[hyw]", "", w)
         return re.sub(r"(.)\1+", r"\1", s)
 
-    def search(self, q):
+    def search(self, q, extra=()):
+        """extra: more (scores, weight) lists to join in, such as the Mac app's sentence meaning."""
         q = " ".join(re.findall(r"[a-z0-9']+", q.lower().replace("’", "'")))
-        words = re.findall(r"[a-z]+", q)
+        words = [w for w in re.findall(r"[a-z]+", q) if w not in FILLER]
+        words += [x for w in words if w in MODERN_Q for x in MODERN_Q[w].split()]
         said = any(w in SAID for w in words) and any(w in WHO for w in words)
         for alts, add in self.phrases:
             if any(a in q for a in alts):
@@ -186,6 +213,7 @@ class Seek:
         e = (self.V @ qv).astype(np.float64) if qv.any() else np.zeros(nv)
         lists = [(s, W_WORDS), (tv, W_TOPICS), (sv, W_STRONG), (np.maximum(e, 0), W_MEANING)]
         lists += [(l, W_WORDTOPIC) for l in word_lists]
+        lists += list(extra)
         h = np.zeros(nv)
         for sc, wt in lists:
             idx = np.argsort(-sc, kind="stable")[:DEPTH]
@@ -193,16 +221,22 @@ class Seek:
                 if sc[i] <= 0:
                     break
                 h[i] += wt / (K + r)
-        # The question's own word pairs, side by side in a verse ("my shepherd", "born again").
-        qw = re.findall(r"[a-z]+", q)
+        # The question's own word pairs, side by side in a verse ("my shepherd", "born again"),
+        # and how much of the question's own words a verse holds.
+        qw = [MODERN_V.get(x, x) for x in re.findall(r"[a-z]+", q) if x not in FILLER]
         pairs = {(a, b) for a, b in zip(qw, qw[1:]) if a not in STOPQ or b not in STOPQ}
-        if pairs:
-            for i in np.argsort(-h, kind="stable")[:150]:
-                if h[i] <= 0:
-                    break
-                vw = [MODERN_V.get(x, x) for x in re.findall(r"[a-z]+", self.verses[i].lower())]
-                n = len(pairs & set(zip(vw, vw[1:])))
-                h[i] += W_PAIR * n
+        cw = {stem(w) for w in qw if w not in STOPQ and len(w) > 2}
+        alt = {stem(w): {stem(x) for x in MODERN_Q[w].split()} for w in qw if w in MODERN_Q}
+        for i in np.argsort(-h, kind="stable")[:RERANK]:
+            if h[i] <= 0:
+                break
+            vw = [MODERN_V.get(x, x) for x in re.findall(r"[a-z]+", self.verses[i].lower())]
+            if pairs:
+                h[i] += W_PAIR * len(pairs & set(zip(vw, vw[1:])))
+            if cw:
+                vs = {stem(x) for x in vw}
+                got = sum(1 for c in cw if c in vs or (alt.get(c, set()) & vs))
+                h[i] += W_COVER * (got / len(cw)) ** 2
         return self.group(h)
 
     def group(self, h):

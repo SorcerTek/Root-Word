@@ -17,7 +17,9 @@ constexpr int NV = 31102;     // verses in the KJV
 constexpr int K = 30;         // rank fusion constant
 constexpr int DEPTH = 200;    // how deep each ranked list counts
 constexpr float W_WORDS = 1.0f, W_TOPICS = 1.5f, W_WORDTOPIC = 0.7f, W_STRONG = 3.0f, W_MEANING = 0.8f;
-constexpr float W_PAIR = 0.02f;
+constexpr float W_PAIR = 0.05f;   // each pair of the question's words side by side in a verse
+constexpr float W_COVER = 0.06f;  // how much of the question's own words a verse holds (squared share)
+constexpr size_t RERANK = 300;    // how many of the best verses the pairs and the share are checked in
 constexpr int RESULTS = 20;
 
 const char* SAID[] = {"said", "say", "says", "saying", "told", "taught", "claimed", "declared", "spoke"};
@@ -28,7 +30,42 @@ const char* STOPQ =
 // kjv words read as modern ones when matching the question's word pairs
 const char* MODERN_V[][2] = {{"thee", "you"}, {"thou", "you"}, {"thy", "your"}, {"thine", "your"}, {"ye", "you"},
                              {"charity", "love"}, {"armour", "armor"}, {"saith", "says"}, {"hath", "has"}};
+const char* modernV(const std::string& w) {
+  for (auto& m : MODERN_V)
+    if (w == m[0]) return m[1];
+  return nullptr;
+}
 
+// Everyday words -> the KJV's own, added to the question ("worry" -> "thought careful").
+const char* MODERN_Q[][2] = {
+    {"tomorrow", "morrow"}, {"brag", "boast vaunt"}, {"brags", "boast vaunt"}, {"bragging", "boast vaunt"},
+    {"anonymous", "secret"}, {"anonymously", "secret"}, {"privately", "secret"}, {"secretly", "secret"},
+    {"generous", "liberal bountiful"}, {"generosity", "liberal bountiful"}, {"scared", "afraid fear"},
+    {"rooster", "cock"}, {"dad", "father"}, {"mom", "mother"}, {"worry", "thought careful"},
+    {"worrying", "thought careful"}, {"anxious", "careful"}, {"anxiety", "careful"}, {"others", "men"},
+    {"needy", "poor"}, {"everyone", "every man"}, {"anyone", "any man"}, {"donkey", "ass"}, {"charity", "alms"},
+    {"donate", "give alms"}, {"donation", "gift alms"}, {"giving", "give"}};
+// Words about the asking, not the passage ("where in the bible does it talk about ...").
+const char* FILLER =
+    " bible verse verses passage passages scripture scriptures talks talk talking says mentions mention mentioned"
+    " find looking remember something somewhere about where part chapter tells telling story kjv ";
+
+const char* modernQ(const std::string& w) {
+  for (auto& m : MODERN_Q)
+    if (w == m[0]) return m[1];
+  return nullptr;
+}
+bool inList(const char* list, const std::string& w) { return strstr(list, (" " + w + " ").c_str()) != nullptr; }
+
+// A rough root, so "giveth", "giving" and "gives" meet.
+std::string stem(const std::string& w) {
+  static const char* sufs[][2] = {{"ies", "y"}, {"eth", ""}, {"est", ""}, {"ing", ""}, {"ed", ""}, {"es", ""}, {"s", ""}};
+  for (auto& s : sufs) {
+    size_t n = strlen(s[0]);
+    if (w.size() >= n + 3 && w.compare(w.size() - n, n, s[0]) == 0) return w.substr(0, w.size() - n) + s[1];
+  }
+  return w;
+}
 String g_error;
 bool g_loaded = false;
 
@@ -300,9 +337,19 @@ bool search(const std::string& question, const std::vector<uint32_t>& chapterFir
     else if (!q.empty() && q.back() != ' ') q += ' ';
   }
   while (!q.empty() && q.back() == ' ') q.pop_back();
-  std::vector<std::string> ws;
-  words(q, ws);
-  std::vector<std::string> qwords = ws;  // as typed, for word pairs
+  std::vector<std::string> all, ws;
+  words(q, all);
+  for (auto& w : all)
+    if (!inList(FILLER, w)) ws.push_back(w);
+  std::vector<std::string> qwords;  // as typed (KJV words read as modern), for pairs and the share
+  for (auto& w : ws) {
+    const char* m = modernV(w);
+    qwords.push_back(m ? m : w);
+  }
+  for (size_t i = 0, n = ws.size(); i < n; i++) {
+    const char* m = modernQ(ws[i]);
+    if (m) words(m, ws);
+  }
   bool said = false, who = false;
   for (auto& w : ws) {
     for (auto s : SAID) said |= w == s;
@@ -462,23 +509,39 @@ bool search(const std::string& question, const std::vector<uint32_t>& chapterFir
     return true;
   };
 
-  // The question's own word pairs, side by side in a verse.
+  // The question's own word pairs, side by side in a verse, and how much of the
+  // question's own words a verse holds.
   std::vector<std::pair<std::string, std::string>> pairs;
   for (size_t i = 0; i + 1 < qwords.size(); i++) {
-    bool sa = strstr(STOPQ, (" " + qwords[i] + " ").c_str()) != nullptr;
-    bool sb = strstr(STOPQ, (" " + qwords[i + 1] + " ").c_str()) != nullptr;
+    bool sa = inList(STOPQ, qwords[i]), sb = inList(STOPQ, qwords[i + 1]);
     if (!(sa && sb)) pairs.emplace_back(qwords[i], qwords[i + 1]);
   }
   std::sort(pairs.begin(), pairs.end());
   pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
+  std::vector<std::string> cw;                    // the question's own words, as roots
+  std::vector<std::vector<std::string>> cwAlt;    // and their KJV stand-ins
+  for (auto& w : qwords) {
+    if (inList(STOPQ, w) || w.size() <= 2) continue;
+    std::string r = stem(w);
+    if (std::find(cw.begin(), cw.end(), r) != cw.end()) continue;
+    cw.push_back(r);
+    std::vector<std::string> alt;
+    if (const char* m = modernQ(w)) {
+      std::vector<std::string> mw;
+      words(m, mw);
+      for (auto& x : mw) alt.push_back(stem(x));
+    }
+    cwAlt.push_back(alt);
+  }
   std::vector<int> order;
   for (int i = 0; i < NV; i++)
     if (h[i] > 0) order.push_back(i);
   auto byScore = [&](int a, int b) { return h[a] > h[b] || (h[a] == h[b] && a < b); };
-  size_t nTop = std::min<size_t>(150, order.size());
+  size_t nTop = std::min<size_t>(RERANK, order.size());
   std::partial_sort(order.begin(), order.begin() + nTop, order.end(), byScore);
-  if (!pairs.empty()) {
+  if (!pairs.empty() || !cw.empty()) {
     std::string t;
+    std::vector<float> add(nTop, 0.0f);
     for (size_t r = 0; r < nTop; r++) {
       int v = order[r];
       if (!verseText(v, t)) continue;
@@ -487,8 +550,7 @@ bool search(const std::string& question, const std::vector<uint32_t>& chapterFir
       std::vector<std::string> vw;
       words(low, vw);
       for (auto& w : vw)
-        for (auto& m : MODERN_V)
-          if (w == m[0]) w = m[1];
+        if (const char* m = modernV(w)) w = m;
       int n = 0;
       for (auto& pr : pairs) {
         for (size_t i = 0; i + 1 < vw.size(); i++) {
@@ -498,8 +560,21 @@ bool search(const std::string& question, const std::vector<uint32_t>& chapterFir
           }
         }
       }
-      h[v] += W_PAIR * n;
+      add[r] += W_PAIR * n;
+      if (!cw.empty()) {
+        std::set<std::string> vs;
+        for (auto& w : vw) vs.insert(stem(w));
+        int got = 0;
+        for (size_t k = 0; k < cw.size(); k++) {
+          bool hit = vs.count(cw[k]) > 0;
+          for (auto& x : cwAlt[k]) hit = hit || vs.count(x) > 0;
+          got += hit;
+        }
+        float share = (float)got / cw.size();
+        add[r] += W_COVER * share * share;
+      }
     }
+    for (size_t r = 0; r < nTop; r++) h[order[r]] += add[r];
   }
   nTop = std::min<size_t>(300, order.size());
   std::partial_sort(order.begin(), order.begin() + nTop, order.end(), byScore);

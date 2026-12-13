@@ -1,0 +1,4 @@
+frames=172
+fps=60
+frame_ms=17
+bg=02070e

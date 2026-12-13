@@ -3,6 +3,12 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 1.0.1
+
+- **Seek finds the right passage more often**, especially for questions in everyday words. It skips asking words ("where in the bible does it talk about"), maps everyday words to the King James words ("bragging", "anonymously", "worry", "rooster"), and ranks higher the verses that hold more of the question. On 90 test questions kept aside for checking, the right passage now comes first 85% of the time (was 70%). The test questions are in `tools/seek_eval/`.
+- No new SD card files are needed.
+- **Root Word for computers** (new, `app/`): a Flutter app, first for the Mac, with the same Bible data, Wellspring, Shema voices, Seek, Daily Bread, bookmarks, notes, highlights and Study. Its Seek can also search **by meaning** with a small sentence model (bge-base-en-v1.5, MIT License), so a description such as "giving without bragging about it" finds Matthew 6:1-4.
+
 ## 1.0.0
 
 Root Word 1.0: a complete offline study Bible for the M5Stack Tab5, with six Shema voices.
