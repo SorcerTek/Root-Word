@@ -53,6 +53,8 @@ bool active();   // playing or paused
 bool paused();
 // True once, after the chapter has been read to the end (to go on to the next one).
 bool finishedChapter();
+// True once, if a chapter stopped without giving any sound (error() says why).
+bool failed();
 
 // The word being read now. False if nothing is playing or no timings were found.
 bool current(int& verse, int& word);

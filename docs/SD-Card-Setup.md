@@ -21,7 +21,7 @@ Everything Root Word reads sits in one folder named `rootword` at the **top leve
 | Daily Bread | `dailybread.txt` | The verses Daily Bread draws from (see below) |
 | Study | the `study` folder | The Ways to Study guides on the Study page (plain text, editable) |
 | Seek | the `seek` folder | The index Seek searches |
-| Shema | the `shema` folder | One folder per voice (`kokoro-bella`, `kokoro-george`, `kokoro-lewis`, `vctk-ruby`, and soon `kokoro-nevaeh` and `vctk-danny`); copy only the voices you want. Each voice is about 2 GB, downloaded as an Old Testament zip and a New Testament zip that unzip into `rootword/shema/` |
+| Shema | the `shema` folder | One folder per voice (`kokoro-bella`, `kokoro-george`, `kokoro-lewis`, `vctk-ruby`, `kokoro-nevaeh`, `vctk-danny`); copy only the voices you want. Each voice is about 2 GB, downloaded as an Old Testament zip and a New Testament zip that unzip into `rootword/shema/` |
 | Your own | `bookmarks.txt`, `notes.txt`, `highlights.txt` | Written by Root Word as you bookmark, write notes and highlight. Plain text: you can read them, back them up or edit them on a computer |
 
 ### Fonts

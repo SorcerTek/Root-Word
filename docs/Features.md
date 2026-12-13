@@ -81,8 +81,8 @@ There are six voices, three men and three women. Choose one in Settings > Voice:
 | George | A deep, warm British man |
 | Lewis | A warm British man |
 | Ruby | A young Scottish woman, soft and clear |
-| Nevaeh | A young American woman, warm and soft (coming soon) |
-| Danny | An Irish man, warm and unhurried (coming soon) |
+| Nevaeh | A young American woman, warm and soft |
+| Danny | An Irish man, warm and unhurried |
 
 Each voice is a folder in `rootword/shema` on the SD card. They are downloaded from the release as an Old Testament zip and a New Testament zip; copy over only the voices you want. Every voice has word timings for Lamplight.
 

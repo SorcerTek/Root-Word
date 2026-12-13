@@ -3,6 +3,15 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 1.0.0
+
+Root Word 1.0: a complete offline study Bible for the M5Stack Tab5, with six Shema voices.
+
+- **Six voices**, three men and three women, each with word timings for Lamplight: Bella, George, Lewis, Ruby, and new **Nevaeh** (a young American woman, warm and soft) and **Danny** (an Irish man who reads at an unhurried, storytelling pace). Each voice is downloaded as an Old Testament zip and a New Testament zip.
+- Shema now stops with a short message if a chapter gives no sound at all, instead of going on to the next chapter.
+- The SD card pack includes the Promise Box picture for the Daily Bread card.
+- (Test versions 0.9.2 to 0.9.4 tried a Reading speed setting. It was taken out again, because a voice stretched in time began to sound doubled; Danny was made slower at the source instead.)
+
 ## 0.9.1
 
 - Highlight colours: by day a little stronger (less pastel); at night true to their names (gold yellow, medium green, lighter blue, rose pink, instead of olive, hunter green, dark blue and violet), and the text on a highlighted verse turns dark at night, like ink under a real highlighter.

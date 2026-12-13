@@ -70,8 +70,9 @@ VOICES = {
                  name="Ruby", about="A young Scottish woman from Ross, soft and clear (Piper).",
                  credit="Voice: Piper en_GB-vctk-medium p265; CSTR VCTK Corpus, University of "
                         "Edinburgh (CC BY 4.0)."),
-    # Marvin's pick: speed 0.9 (length 1.11) and one semitone deeper, formant preserved.
-    "danny": dict(folder="vctk-danny", engine="piper", speaker="p298", length_scale=1.11,
+    # Marvin's pick: one semitone deeper (formant preserved), read at 0.85 of the first render (length 1.11 / 0.85 = 1.31).
+    "danny": dict(folder="vctk-danny", engine="piper", speaker="p298", length_scale=1.31,
+                  noise_scale=0.8, noise_w=1.0,  # Marvin's pick: "story 2", more storytelling
                   filt="rubberband=pitch=0.943874:formant=preserved:pitchq=quality",
                   name="Danny", about="An Irish man, warm and unhurried (VCTK).",
                   credit="Voice: Piper en_GB-vctk-medium p298; CSTR VCTK Corpus, University of "
@@ -122,7 +123,10 @@ def make_piper(cfg):
     model = MODELS / "en_GB-vctk-medium.onnx"
     voice = PiperVoice.load(str(model))
     ids = json.loads(model.with_suffix(".onnx.json").read_text(encoding="utf-8"))["speaker_id_map"]
-    syn = SynthesisConfig(speaker_id=ids[cfg["speaker"]], length_scale=cfg["length_scale"])
+    # noise_scale / noise_w: more rise and fall, and a freer rhythm (Piper's
+    # defaults are 0.667 and 0.8); Danny's storytelling uses 0.8 and 1.0.
+    syn = SynthesisConfig(speaker_id=ids[cfg["speaker"]], length_scale=cfg["length_scale"],
+                          noise_scale=cfg.get("noise_scale"), noise_w_scale=cfg.get("noise_w"))
 
     def synth(text):
         chunks = [resample(c.audio_float_array, c.sample_rate) for c in voice.synthesize(text, syn_config=syn)]

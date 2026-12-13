@@ -3314,6 +3314,12 @@ void updateShema() {
   bool hp = shema::headphones();
   shema::poll();  // headphone jack
   if (hp != shema::headphones() && g_screen == Screen::Settings) g_dirty = true;
+  if (shema::failed()) {
+    g_reader.setHighlight(-1, -1);
+    showToast(shema::error());
+    g_dirty = true;
+    return;
+  }
   if (shema::finishedChapter()) {
     bool last = g_book == g_pack.bookCount() - 1 && g_chapter == g_pack.book(g_book).chapters;
     bool sleepHere = g_sleep == SLEEP_COUNT - 1;  // sleep timer: "End of the chapter"

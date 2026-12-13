@@ -102,6 +102,7 @@ SemaphoreHandle_t g_lock = nullptr;
 volatile bool g_stopReq = false;
 volatile bool g_paused = false;
 volatile bool g_finished = false;
+volatile bool g_failed = false;  // a chapter "ended" without any sound: do not go on
 volatile bool g_running = false;
 const char* g_error = "";
 String g_voice;
@@ -229,6 +230,15 @@ void task(void*) {
     int16_t* buf = s.pcm[s.nextBuf];
     size_t n = decode(s, buf);
     if (n == 0) {
+      // A chapter that gives no sound at all is broken (or could not be read):
+      // stop, rather than racing on through the chapters.
+      if (s.submitted == 0) {
+        if (!g_stopReq) {
+          g_error = "Shema could not read this chapter.";
+          g_failed = true;
+        }
+        break;
+      }
       // End of the chapter: let the last buffers finish.
       while (!g_stopReq && M5.Speaker.isPlaying(CHANNEL)) vTaskDelay(pdMS_TO_TICKS(10));
       if (!g_stopReq) g_finished = true;
@@ -347,6 +357,7 @@ bool play(fs::FS& fs, const String& root, int book, int chapter, int startVerse)
   g_stopReq = false;
   g_paused = false;
   g_finished = false;
+  g_failed = false;
   g_running = true;
   if (xTaskCreatePinnedToCore(task, "shema", TASK_STACK, nullptr, 5, &g_task, 0) != pdPASS) {
     g_running = false;
@@ -383,6 +394,13 @@ void stop() {
 
 bool active() { return g_running; }
 bool paused() { return g_running && g_paused; }
+
+bool failed() {
+  if (!g_failed) return false;
+  g_failed = false;
+  stop();
+  return true;
+}
 
 bool finishedChapter() {
   if (!g_finished) return false;

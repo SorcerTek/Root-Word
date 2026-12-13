@@ -11,7 +11,7 @@ good ways of studying.
 
 ![Root Word logo](art/boot/Root%20Word%20Boot_Logo.jpeg)
 
-**Current version: 0.9.1.** Download it from the
+**Current version: 1.0.0.** Download it from the
 [Releases page](https://github.com/SorcerTek/Root-Word/releases).
 Guides for using Root Word are in [docs/](docs/README.md).
 
@@ -66,9 +66,9 @@ Root Word is installed with **M5 Launcher** from the SD card.
 > **Never flash Root Word over USB from a computer.** That would overwrite
 > M5 Launcher. Files go onto the card with a card reader.
 
-1. Download `rootword-sdcard-v0.9.1.zip` from the release, unzip it, and copy
+1. Download `rootword-sdcard-v1.0.0.zip` from the release, unzip it, and copy
    the `rootword` folder to the top of the FAT32 card.
-2. Copy `RootWord-m5stack-tab5-v0.9.1.bin` into the card's `downloads` folder.
+2. Copy `RootWord-m5stack-tab5-v1.0.0.bin` into the card's `downloads` folder.
 3. Eject the card, put it in the Tab5, open M5 Launcher and install Root Word.
 
 To update, copy the new `.bin` into `downloads` (and any new card files the
@@ -89,8 +89,8 @@ one in Settings > Voice.
 | George | a deep, warm British man | Kokoro-82M (Apache 2.0) |
 | Lewis | a warm British man | Kokoro-82M (Apache 2.0) |
 | Ruby | a young Scottish woman, soft and clear | Piper, VCTK (CC BY 4.0) |
-| Nevaeh | a young American woman, warm and soft (coming soon) | Kokoro-82M (Apache 2.0) |
-| Danny | an Irish man, warm and unhurried (coming soon) | Piper, VCTK (CC BY 4.0) |
+| Nevaeh | a young American woman, warm and soft | Kokoro-82M (Apache 2.0) |
+| Danny | an Irish man, warm and unhurried | Piper, VCTK (CC BY 4.0) |
 
 Every voice has word timings for Lamplight.
 
