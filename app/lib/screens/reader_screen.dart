@@ -16,6 +16,7 @@ import '../theme.dart';
 import '../userdata.dart';
 import '../wellspring.dart';
 import 'books_screen.dart';
+import 'branches_screen.dart';
 import 'help_screen.dart';
 import 'lists_screens.dart';
 import 'seek_screen.dart';
@@ -199,6 +200,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
         ),
         if (english.isNotEmpty && a.settings.on(Feature.wellspring))
           item('well', Icons.water_drop, 'Wellspring: the $greek behind \u201C$english\u201D'),
+        if (a.settings.on(Feature.branches))
+          item('branch', Icons.account_tree, 'Branches: the same story or meaning elsewhere'),
         const PopupMenuDivider(),
         if (a.settings.on(Feature.bookmarks))
           item('mark', user.isBookmarked(key) ? Icons.bookmark_remove : Icons.bookmark_add,
@@ -248,6 +251,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
     switch (choice) {
       case 'well':
         _openWord(verseIndex, word);
+      case 'branch':
+        openBranches(context, a, v.verse);
       case 'mark':
         final now = user.toggleBookmark(key);
         ScaffoldMessenger.of(context)

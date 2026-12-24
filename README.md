@@ -37,6 +37,7 @@ Guides for using Root Word are in [docs/](docs/README.md).
   - **Bookmarks** (red ribbon)
   - **Notes** (blue ribbon; write with the on-screen keyboard or the Tab5 Keyboard)
   - **Highlights** in yellow, green, blue or pink
+  - **Branches** (from 1.1.1): other places that tell the same story or say the same thing
 - **Study** (on the Books page):
   - **Chapter and Verse** practice: find a verse's book, chapter and verse, with gentle hints
   - **Books in Order**: learn the order of the 66 books and their groups

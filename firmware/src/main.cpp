@@ -38,7 +38,7 @@
 
 namespace {
 
-enum class Screen { Reader, Books, Chapters, Message, Settings, Word, About, Seek, Bookmarks, Verse, Note, Notes, Study, Guide, Practice };
+enum class Screen { Reader, Books, Chapters, Message, Settings, Word, About, Seek, Bookmarks, Verse, Note, Notes, Study, Guide, Practice, Branches };
 
 enum ButtonId {
   BTN_BOOKS = 1,
@@ -543,6 +543,9 @@ void openAbout() {
                "Scripture Knowledge (public domain), and the model2vec potion-retrieval-32M word meanings (MIT "
                "licence, Minish Lab).",
                small, Doc::BODY, 10);
+  if (g_pack.storage()->exists(g_pack.root() + "/branches.idx"))
+    g_doc.para("Branches: the Treasury of Scripture Knowledge (public domain), and closeness in meaning worked out with the "
+               "sentence model bge-base-en-v1.5 by BAAI (MIT licence).", small, Doc::BODY, 10);
   showDoc(Screen::About, "About");
 }
 
@@ -1172,6 +1175,7 @@ void drawBookmarks(const Theme& t);
 void drawVerseMenu(const Theme& t);
 void drawNote(const Theme& t);
 void drawNotesList(const Theme& t);
+void drawBranches(const Theme& t);
 void drawStudy(const Theme& t);
 void drawPractice(const Theme& t);
 void drawButtonFit(const Button& b, const Theme& t);
@@ -1194,6 +1198,8 @@ void render() {
     drawNote(t);
   } else if (g_screen == Screen::Notes) {
     drawNotesList(t);
+  } else if (g_screen == Screen::Branches) {
+    drawBranches(t);
   } else if (g_screen == Screen::Study) {
     drawStudy(t);
   } else if (g_screen == Screen::Practice) {
@@ -2149,7 +2155,7 @@ int highlightOf(int book, int chapter, int verse) {
 
 // Press and hold a verse: its reference in large type (to read out to someone),
 // how to say it, and what can be done with it: bookmark, note, highlight.
-enum VerseMenuId { VM_BOOKMARK = 100, VM_NOTE, VM_DELNOTE, VM_CLOSE, VM_HL0 = 120 };
+enum VerseMenuId { VM_BOOKMARK = 100, VM_NOTE, VM_DELNOTE, VM_CLOSE, VM_BRANCHES, VM_HL0 = 120 };
 int g_vmVerse = 0;         // index in the chapter open in the reader
 bool g_vmConfirm = false;  // "Delete note" was tapped once
 std::vector<Button> g_vmButtons;
@@ -2157,7 +2163,8 @@ std::vector<std::string> g_vmLines;
 int g_vmTextY = 0;
 
 bool verseMenuOn() {
-  return features::on(features::BOOKMARKS) || features::on(features::NOTES) || features::on(features::HIGHLIGHTS);
+  return features::on(features::BOOKMARKS) || features::on(features::NOTES) || features::on(features::HIGHLIGHTS) ||
+         features::on(features::BRANCHES);
 }
 
 int vmNumber() { return g_reader.verse(g_vmVerse).number; }
@@ -2195,6 +2202,11 @@ void layoutVerseMenu() {
     } else {
       g_vmButtons.push_back({(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)sh, VM_NOTE, "Write a note"});
     }
+    y += sh + gap;
+  }
+  if (features::on(features::BRANCHES)) {
+    g_vmButtons.push_back({(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)sh, VM_BRANCHES,
+                           "Branches: the same story or meaning"});
     y += sh + gap;
   }
   if (features::on(features::HIGHLIGHTS)) {
@@ -2258,6 +2270,7 @@ void drawVerseMenu(const Theme& t) {
 
 void openNote(int book, int chapter, int verse, const std::string& tmpl, Screen back);
 void openNotesList();
+void openBranches(uint32_t verse, bool remember);
 
 void verseMenuTap(int x, int y) {
   int vn = vmNumber();
@@ -2268,6 +2281,8 @@ void verseMenuTap(int x, int y) {
       toggleBookmark(g_vmVerse);
     } else if (b.id == VM_NOTE) {
       openNote(g_book, g_chapter, vn, "", Screen::Reader);
+    } else if (b.id == VM_BRANCHES) {
+      openBranches(g_reader.verse(g_vmVerse).verse, false);
     } else if (b.id == VM_DELNOTE) {
       if (!g_vmConfirm) {
         g_vmConfirm = true;
@@ -2302,6 +2317,244 @@ void verseMenuTap(int x, int y) {
     }
     return;
   }
+}
+
+// ---------------------------------------------------------------- Branches
+
+// From a verse, the passages that tell the same story or say the same thing
+// (rootword/related.txt), then links from its single words: those of the
+// Treasury of Scripture Knowledge in rootword/branches.txt, grouped by the
+// words of the verse they connect to. Tap a verse to read it, or Branch to
+// follow on from it; Back retraces the steps.
+struct BrRow {
+  uint8_t kind;   // BR_*
+  std::string a;  // the heading, the reference, or the text
+  std::vector<std::string> lines;
+  uint32_t first = 0, last = 0;  // a passage (global verses)
+  int group = 0;
+  int y = 0, h = 0;
+};
+enum { BR_TEXT, BR_HEAD, BR_MARGIN, BR_VERSE, BR_MORE };
+constexpr int BR_WHOLE = 8;      // passages for the verse as a whole
+constexpr int BR_SHOWN = 3;      // passages shown for a word before "Show all"
+constexpr int BR_FOLLOW_W = 150; // the Branch area at the right of each passage
+uint32_t g_brVerse = 0;
+std::vector<uint32_t> g_brHist;  // the verses before this one, to go back to
+std::vector<BrRow> g_brRows;
+std::vector<bool> g_brAll;       // groups shown in full
+int g_brHeight = 0;
+
+// Global verse -> book, chapter, verse.
+void locateVerse(uint32_t v, int& book, int& chapter, int& verse) {
+  book = 0;
+  for (int b = 0; b < g_pack.bookCount(); b++)
+    if (g_pack.chapterFirstVerse(g_pack.book(b).firstChapter) <= v) book = b;
+  const Book& bk = g_pack.book(book);
+  chapter = 1;
+  for (int c = 1; c <= bk.chapters; c++)
+    if (g_pack.chapterFirstVerse(bk.firstChapter + c - 1) <= v) chapter = c;
+  verse = (int)(v - g_pack.chapterFirstVerse(bk.firstChapter + chapter - 1)) + 1;
+}
+
+void layoutBranches() {
+  g_brRows.clear();
+  int b, c, v;
+  locateVerse(g_brVerse, b, c, v);
+  std::string line, text;
+  g_pack.readLine("kjv", g_brVerse, text);
+  bool have = g_pack.readLine("branches", g_brVerse, line);
+  // The passages that go with the verse as a whole come first: a group with no words.
+  std::string whole;
+  if (g_pack.readLine("related", g_brVerse, whole) && !whole.empty()) {
+    line = "||" + whole + (have && !line.empty() ? "\t" + line : "");
+    have = true;
+  }
+  int tw = W - 64 - BR_FOLLOW_W;
+  auto add = [&](BrRow r, const lgfx::IFont* font, int width, int maxLines, int lineH, int pad) {
+    g_canvas.setFont(font);
+    r.lines = seekLines(r.a, width, maxLines);
+    r.h = (int)r.lines.size() * lineH + pad;
+    g_brRows.push_back(r);
+  };
+  BrRow top;
+  top.kind = BR_TEXT;
+  top.a = text;
+  add(top, rwfont::body(0, rwfont::REGULAR), W - 64, 8, 38, 14);
+  BrRow hint;
+  hint.kind = BR_MARGIN;
+  hint.a = !have ? "Branches needs branches and related (.txt and .idx) in the rootword folder on the SD card."
+           : line.empty() ? "No related verses were found for this one."
+                          : "Tap a passage to read it, or Branch to follow on from it.";
+  add(hint, rwfont::body(0, rwfont::REGULAR), W - 64, 3, 36, 10);
+  int gi = 0;
+  size_t at = 0;
+  while (have && at < line.size()) {
+    size_t end = line.find('\t', at);
+    if (end == std::string::npos) end = line.size();
+    std::string g = line.substr(at, end - at);
+    at = end + 1;
+    size_t p1 = g.find('|'), p2 = p1 == std::string::npos ? p1 : g.find('|', p1 + 1);
+    if (p2 == std::string::npos) continue;
+    if ((int)g_brAll.size() <= gi) g_brAll.push_back(false);
+    std::vector<std::pair<uint32_t, uint32_t>> refs;
+    std::string list = g.substr(p2 + 1);
+    size_t q = 0;
+    while (q < list.size()) {
+      size_t e = list.find(',', q);
+      if (e == std::string::npos) e = list.size();
+      std::string part = list.substr(q, e - q);
+      q = e + 1;
+      size_t dash = part.find('-');
+      uint32_t a = strtoul(part.c_str(), nullptr, 10);
+      uint32_t z = dash == std::string::npos ? a : strtoul(part.c_str() + dash + 1, nullptr, 10);
+      if (z < a) z = a;
+      refs.push_back({a, z});
+    }
+    BrRow h;
+    h.kind = BR_HEAD;
+    h.a = p1 == 0 ? std::string("The same story or meaning")
+                  : "\xE2\x80\x9C" + g.substr(0, p1) + "\xE2\x80\x9D  (" + std::to_string(refs.size()) + ")";
+    add(h, rwfont::bold(30), W - 64, 2, 40, 16);
+    if (p2 > p1 + 1) {
+      BrRow m;
+      m.kind = BR_MARGIN;
+      m.a = "In the margin: " + g.substr(p1 + 1, p2 - p1 - 1);
+      add(m, rwfont::body(0, rwfont::REGULAR), W - 64, 2, 36, 8);
+    }
+    size_t shown = g_brAll[gi] ? refs.size() : std::min<size_t>(refs.size(), p1 == 0 ? BR_WHOLE : BR_SHOWN);
+    for (size_t k = 0; k < shown; k++) {
+      BrRow r;
+      r.kind = BR_VERSE;
+      r.first = refs[k].first;
+      r.last = refs[k].second;
+      int rb, rc, rv;
+      locateVerse(r.first, rb, rc, rv);
+      int lb, lc, lv;
+      locateVerse(r.last, lb, lc, lv);
+      if (lb != rb || lc != rc) r.last = r.first;  // a passage stays in its chapter
+      r.a = std::string(verseRef(rb, rc, rv).c_str());
+      if (r.last > r.first) r.a += "-" + std::to_string(rv + (int)(r.last - r.first));
+      std::string t, one;
+      for (uint32_t x = r.first; x <= r.last && x < r.first + 3; x++) {
+        g_pack.readLine("kjv", x, one);
+        t += (t.empty() ? "" : " ") + one;
+      }
+      g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+      r.lines = seekLines(t, tw, 2);
+      r.h = 46 + (int)r.lines.size() * 38 + 22;
+      r.group = gi;
+      g_brRows.push_back(r);
+    }
+    if (shown < refs.size()) {
+      BrRow m;
+      m.kind = BR_MORE;
+      m.a = "Show all " + std::to_string(refs.size());
+      m.group = gi;
+      m.h = 64;
+      g_brRows.push_back(m);
+    }
+    gi++;
+  }
+  int y = 12;
+  for (auto& r : g_brRows) {
+    r.y = y;
+    y += r.h;
+  }
+  g_brHeight = y + 20;
+  g_scroll.setMax(g_brHeight - (H - BAR_H));
+}
+
+void openBranches(uint32_t verse, bool remember) {
+  leaveReader();
+  if (remember) g_brHist.push_back(g_brVerse);
+  else if (g_screen != Screen::Branches) g_brHist.clear();
+  g_brVerse = verse;
+  g_brAll.clear();
+  g_screen = Screen::Branches;
+  g_scroll.stop();
+  g_scroll.pos = 0;
+  layoutBranches();
+  g_dirty = true;
+}
+
+// Back: the verse before, or the reader.
+void branchesBack() {
+  if (g_brHist.empty()) {
+    backToReader();
+    return;
+  }
+  uint32_t v = g_brHist.back();
+  g_brHist.pop_back();
+  openBranches(v, false);
+}
+
+void branchesTap(int x, int y) {
+  int docY = y - BAR_H + (int)g_scroll.pos;
+  for (auto& r : g_brRows) {
+    if (docY < r.y || docY >= r.y + r.h) continue;
+    if (r.kind == BR_MORE) {
+      g_brAll[r.group] = true;
+      float keep = g_scroll.pos;
+      layoutBranches();
+      g_scroll.pos = std::min<float>(keep, (float)g_scroll.max());
+      g_dirty = true;
+    } else if (r.kind == BR_VERSE) {
+      if (x >= W - BR_FOLLOW_W) {
+        openBranches(r.first, true);
+        return;
+      }
+      int b, c, v;
+      locateVerse(r.first, b, c, v);
+      g_brHist.clear();
+      openVerse(b, c, v);
+    }
+    return;
+  }
+}
+
+void drawBranches(const Theme& t) {
+  g_canvas.fillScreen(t.bg);
+  int top = BAR_H, scroll = (int)g_scroll.pos;
+  for (auto& r : g_brRows) {
+    int y = top + r.y - scroll;
+    if (y > H || y + r.h < top) continue;
+    if (r.kind == BR_TEXT || r.kind == BR_MARGIN || r.kind == BR_HEAD) {
+      bool head = r.kind == BR_HEAD;
+      g_canvas.setFont(head ? rwfont::bold(30) : rwfont::body(0, rwfont::REGULAR));
+      g_canvas.setTextColor(r.kind == BR_MARGIN ? t.heading : t.text);
+      int ly = y + (head ? 12 : 0);
+      for (auto& l : r.lines) {
+        g_canvas.drawString(l.c_str(), 32, ly);
+        ly += r.kind == BR_TEXT ? 38 : head ? 40 : 36;
+      }
+      if (head) g_canvas.drawFastHLine(32, y + r.h - 2, W - 64, t.line);
+    } else if (r.kind == BR_VERSE) {
+      g_canvas.setFont(rwfont::bold(30));
+      g_canvas.setTextColor(t.verseNum);
+      g_canvas.drawString(r.a.c_str(), 32, y + 8);
+      g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+      g_canvas.setTextColor(t.text);
+      int ly = y + 50;
+      for (auto& l : r.lines) {
+        g_canvas.drawString(l.c_str(), 32, ly);
+        ly += 38;
+      }
+      g_canvas.setFont(rwfont::bold(26));
+      g_canvas.setTextColor(t.heading);
+      g_canvas.setTextDatum(textdatum_t::middle_center);
+      g_canvas.drawString("Branch \xE2\x80\xBA", W - BR_FOLLOW_W / 2 - 16, y + r.h / 2 - 6);
+      g_canvas.setTextDatum(textdatum_t::top_left);
+      g_canvas.drawFastHLine(32, y + r.h - 10, W - 64, t.line);
+    } else if (r.kind == BR_MORE) {
+      g_canvas.setFont(rwfont::bold(28));
+      g_canvas.setTextColor(t.verseNum);
+      g_canvas.drawString(r.a.c_str(), 32, y + 14);
+    }
+  }
+  int b, c, v;
+  locateVerse(g_brVerse, b, c, v);
+  drawHeader(t, "Branches: " + verseRef(b, c, v));
+  for (auto& bt : g_buttons) drawButton(g_canvas, bt, t, rwfont::bold(30));
 }
 
 // ---------------------------------------------------------------- Note editor
@@ -3459,6 +3712,8 @@ void onButton(int id) {
     case BTN_BACK:
       if (g_screen == Screen::Note) {
         noteDone();
+      } else if (g_screen == Screen::Branches) {
+        branchesBack();
       } else if (g_screen == Screen::Notes || g_screen == Screen::Study) {
         openBooks();
       } else if (g_screen == Screen::Guide || g_screen == Screen::Practice) {
@@ -3531,6 +3786,10 @@ void handleInput() {
   }
   if (g_screen == Screen::Notes) {
     notesTap(tap.x, tap.y);
+    return;
+  }
+  if (g_screen == Screen::Branches) {
+    branchesTap(tap.x, tap.y);
     return;
   }
   if (g_screen == Screen::Study) {

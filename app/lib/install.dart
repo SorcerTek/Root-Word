@@ -14,18 +14,22 @@ Future<String> dataDir() async => '${(await getApplicationSupportDirectory()).pa
 String _built(String manifest) =>
     const LineSplitter().convert(manifest).firstWhere((l) => l.startsWith('built='), orElse: () => '');
 
+const _personal = {'bookmarks.txt', 'notes.txt', 'highlights.txt'};
+
 /// Copy the bundled Bible data into [dir] if it is not there yet, or if the
 /// app carries a newer build of it. The person's own files are never touched.
 Future<void> installBundled(String dir) async {
   final bundled = await rootBundle.loadString('assets/pack/manifest.txt');
   final have = File('$dir/manifest.txt');
-  if (have.existsSync() && _built(have.readAsStringSync()) == _built(bundled) && File('$dir/kjv.txt').existsSync()) {
-    return;
-  }
   final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-  for (final asset in manifest.listAssets().where((a) => a.startsWith('assets/pack/'))) {
+  final assets = manifest.listAssets().where((a) => a.startsWith('assets/pack/')).toList();
+  final same = have.existsSync() && _built(have.readAsStringSync()) == _built(bundled);
+  // The same build: only add files that a newer app brought (such as branches.txt).
+  for (final asset in assets) {
     final rel = asset.substring('assets/pack/'.length);
+    if (_personal.contains(rel)) continue; // never the person's own files
     final out = File('$dir/$rel');
+    if (same && out.existsSync()) continue;
     await out.parent.create(recursive: true);
     final data = await rootBundle.load(asset);
     await out.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);

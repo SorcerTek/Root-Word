@@ -39,6 +39,10 @@ constexpr Info INFO[COUNT] = {
     {KEYBOARD, "f_kbd", "Tab5 keyboard",
      "Type in Seek and move around with the M5Stack Tab5 Keyboard: arrows and page keys scroll, Esc goes back.",
      true, -1},
+    {BRANCHES, "f_branch", "Branches",
+     "Press and hold a verse, then tap Branches to see where the Bible tells the same story or says the same "
+     "thing.",
+     true, -1},
 };
 
 // The table must list the features in the same order as the Id enum (0.7.3 and

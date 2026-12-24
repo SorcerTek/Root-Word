@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../settings.dart';
 import '../theme.dart';
 import '../userdata.dart';
+import 'branches_screen.dart';
 import 'lists_screens.dart';
 
 Future<void> showVerseSheet(BuildContext context, AppState a, int book, int chapter, int verse,
@@ -65,6 +66,15 @@ Future<void> showVerseSheet(BuildContext context, AppState a, int book, int chap
                         onPressed: () {
                           Navigator.pop(sheet);
                           editNote(context, a, key);
+                        },
+                      ),
+                    if (s.on(Feature.branches))
+                      OutlinedButton.icon(
+                        icon: Icon(Icons.account_tree, color: c.verseNum),
+                        label: const Text('Branches'),
+                        onPressed: () {
+                          Navigator.pop(sheet);
+                          openBranches(context, a, p.globalVerse(book, chapter, verse));
                         },
                       ),
                     if (s.on(Feature.shema) && onReadFromHere != null)

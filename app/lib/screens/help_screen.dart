@@ -88,6 +88,45 @@ List<_Topic> _topics() {
       ('Volume', 'Shema plays at your ${_mouse ? 'computer' : 'device'}\'s own volume.'),
       ('Stop after a while', 'Settings has a timer that stops reading after 15 to 60 minutes.'),
     ]),
+    _Topic('branches', Icons.account_tree, 'Branches: verses that speak of the same thing',
+        'Scripture explains scripture. Branches shows, for any verse, the other verses that speak of the same thing, '
+            'so you can see how they tie together.',
+        [
+          (
+            'How to open it',
+            _mouse
+                ? 'Click a word in the verse (or right-click it) and choose "Branches". The verse page has a Branches '
+                    'button too.'
+                : 'Press and hold a verse, then choose Branches.'
+          ),
+          (
+            'The same story or meaning',
+            'First come the passages that go with the verse as a whole, best first: the same story told in another book, '
+                'or a verse that says the same thing. The man let down through the roof in Mark 2:4 leads to Luke 5:19 '
+                'and Matthew 9:2, and "The LORD is my shepherd" leads to "I am the good shepherd" in John 10:11.'
+          ),
+          (
+            'Word by word',
+            'Below that are links from single words of the verse, which are shown in bold at the top. In John 3:16, '
+                '"gave" leads to Genesis 22:12 and Romans 8:32 (a father giving his son).'
+          ),
+          (
+            'Read or follow on',
+            '$click a verse to read it in its chapter. $click its branch button to see that verse\'s own branches, '
+                'and follow a thread from verse to verse. The back arrow brings you back.'
+          ),
+          (
+            'In the margin',
+            'Some groups have a note "In the margin": the other reading the KJV translators printed beside the verse, '
+                'such as "or, righteousness" for "alms" in Matthew 6:1.'
+          ),
+          (
+            'Where the links come from',
+            'The word links are from the Treasury of Scripture Knowledge, about 500,000 cross references gathered around '
+                '1880 and free for everyone. The passages at the top were chosen by a computer from those links and from how '
+                'close the verses are in meaning. Most fit well, but some will not, so read them as suggestions.'
+          ),
+        ]),
     _Topic('seek', Icons.search, 'Seek: find a passage',
         'Find a verse from what you remember of it, in your own words.', [
       ('Search', '$click Seek in the top bar and type what you remember, such as "the Lord is my shepherd" or '

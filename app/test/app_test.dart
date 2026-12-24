@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:root_word/app_state.dart';
 import 'package:root_word/main.dart';
+import 'package:root_word/screens/branches_screen.dart';
 import 'package:root_word/study.dart';
 import 'package:root_word/settings.dart';
 import 'package:root_word/userdata.dart';
@@ -108,6 +109,26 @@ void main() {
     final verse3 = find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().startsWith('All things'));
     await expectLater(verse3, matchesGoldenFile('goldens/highlight.png'));
     app.user!.setHighlight(const VerseKey(42, 1, 3), 0);
+    await tester.pumpAndSettle();
+
+    // Branches of John 1:1: related passages first, then links word by word.
+    openBranches(tester.element(find.text('John 1')), app, app.pack!.globalVerse(42, 1, 1));
+    await tester.pump();
+    await tester.pump();
+    for (var i = 0; i < 40 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Branches of John 1:1'), findsOneWidget);
+    expect(find.text('The same story or meaning', findRichText: true), findsNothing); // it has its count beside it
+    expect(find.textContaining('The same story or meaning', findRichText: true), findsWidgets);
+    expect(find.text('Genesis 1:1'), findsWidgets);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/branches.png'));
+    await tester.tap(find.text('Genesis 1:1').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Genesis 1'), findsOneWidget);
+    app.openChapter(42, 1);
     await tester.pumpAndSettle();
 
     // Help: How to use Wellspring.

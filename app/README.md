@@ -53,7 +53,7 @@ GPL-3.0, like the rest of Root Word.
 
 ## Seek by meaning
 
-`assets/meaning/` holds the sentence model (bge-small/base from BAAI, MIT License) in
+`assets/meaning/` holds the sentence model (bge-base-en-v1.5 from BAAI, MIT License) in
 Root Word's own format, its word list, and the vector of every KJV verse. Make them with
 `python tools/make_meaning_model.py <rootword folder> app/assets/meaning` (needs PyTorch
 and transformers). The model runs in plain Dart (`lib/meaning.dart`), so nothing else is

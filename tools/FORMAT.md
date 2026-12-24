@@ -68,6 +68,25 @@ Line *n* is Strong's number *n*. Line 0 and any unused numbers are empty.
 Fields are `lemma|transliteration|pronunciation|definition|KJV renderings|derivation`.
 Greek has 5624 entries and Hebrew has 8674. Greek entries have no pronunciation.
 
+### `branches.txt`: Branches, one verse per line
+
+The verses that speak of the same thing, from the Treasury of Scripture
+Knowledge (made by `tools/make_branches.py`). Groups are separated by tabs; each
+group is `words|note|verses`:
+
+* **words**: the words of this verse that the links connect to, as the verse has
+  them (`my shepherd`).
+* **note**: the other reading printed in the KJV margin, if any (`or, righteousness.`).
+* **verses**: global verse numbers and ranges, comma-separated (`16624-16626,16844`).
+
+A verse the Treasury gives no links for has an empty line.
+
+### `related.txt`: Branches for the whole verse, one verse per line
+
+Up to eight passages that tell the same story or say the same thing, best first
+(made by `tools/make_related.py`): global verse numbers and ranges,
+comma-separated (`25126-25127,23410`). The line is empty if there are none.
+
 ## Other files
 
 * `headings.txt`: `verse number<TAB>kind<TAB>text`, where kind is `psalm`

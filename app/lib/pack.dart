@@ -50,6 +50,8 @@ class IndexedText {
   }
 }
 
+Uint32List u32(Uint8List b) => _u32(b);
+
 Uint32List _u32(Uint8List b) {
   final out = Uint32List(b.length ~/ 4);
   final bd = ByteData.sublistView(b);

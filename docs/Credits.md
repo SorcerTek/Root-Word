@@ -44,6 +44,10 @@ Both fonts are licensed under the SIL Open Font License, Version 1.1 (<https://s
 
 Nave's Topical Bible, R. A. Torrey's New Topical Textbook and the Treasury of Scripture Knowledge (public domain), and the model2vec potion-retrieval-32M word meanings (MIT licence, Minish Lab).
 
+## Branches
+
+The Treasury of Scripture Knowledge (public domain, about 1880, by Canne, Browne, Blayney, Scott and others), from the CrossWire Bible Society's SWORD module. Which passages are close in meaning was worked out with the sentence model bge-base-en-v1.5 by BAAI (MIT licence).
+
 ## Software
 
 - **M5Unified** and **M5GFX** by M5Stack (MIT licence), for the Tab5's screen, touch, sound and power.

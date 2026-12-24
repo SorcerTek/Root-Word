@@ -20,6 +20,7 @@ enum Feature {
       true, Feature.seek),
   seekMeaning('f_smean', 'Seek by meaning', 'Understand a question in everyday words, not only the KJV\'s own words, '
       'such as "giving without bragging about it".', true, Feature.seek),
+  branches('f_branch', 'Branches', 'From any verse, see where the Bible tells the same story or says the same thing.', true),
   versePerLine('f_vpl', 'One verse per line', 'Start each verse on a new line, numbers in the margin.', true),
   redLetters('f_red', 'Red letters', 'Show the words of Jesus in red.', true),
   bootAnimation('f_boot', 'Startup animation', 'Play the animation and show the logo when Root Word starts.', true),

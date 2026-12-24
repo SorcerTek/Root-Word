@@ -18,9 +18,20 @@ Press and hold any verse to open the **verse page**. At the top is the verse's r
 - **Bookmark** (or **Remove bookmark**): a red ribbon by the verse number. Your bookmarks are listed under **Bookmarks** on the Books page.
 - **Write a note** (or **Read or edit note** and **Delete note**): see Notes below.
 - **Highlight**: colour the verse yellow, green, blue or pink, like a highlighter in a paper Bible. **None** takes the colour off.
+- **Branches** (from 1.1.1): see where the Bible tells the same story or says the same thing. See Branches below.
 - **Close** (or **‹ Back**) goes back to the reader.
 
 Each choice shows a short message in the reader when it is done ("Bookmark added: John 3:16").
+
+## Branches
+
+Press and hold a verse and tap **Branches**.
+
+- **The same story or meaning** comes first: up to eight passages that go with the verse as a whole, best first. Mark 2:4 (the man let down through the roof) leads to Luke 5:19 and Matthew 9:2. A computer chose these, so some fit more loosely than others.
+- Below are links from **single words** of the verse, from the Treasury of Scripture Knowledge, with the other readings in the KJV margin.
+- Tap a passage to read it, or **Branch ›** to see that verse's own branches. **‹ Back** retraces your steps.
+
+Branches needs `branches.txt`, `branches.idx`, `related.txt` and `related.idx` in the card's `rootword` folder.
 
 ## Notes
 
@@ -111,6 +122,7 @@ Tap **Books**, then **Settings** at the top right, to turn each feature on or of
 | Bookmarks | Press and hold a verse, then tap Bookmark. |
 | Notes | Write notes on verses. |
 | Highlights | Colour a verse. |
+| Branches | From a verse, the same story or meaning elsewhere in the Bible. |
 | Study | The Study page: guides and practice. |
 | Tab5 keyboard | Use the M5Stack Tab5 Keyboard. |
 

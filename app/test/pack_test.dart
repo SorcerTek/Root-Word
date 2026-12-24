@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:root_word/branches.dart';
 import 'package:root_word/pack.dart';
 import 'package:root_word/seek.dart';
 import 'package:root_word/study.dart';
@@ -29,6 +30,21 @@ void main() {
     expect(pack.ref(18, 23, 1), 'Psalm 23:1');
     expect(pack.fileRef(18, 23, 1), 'Psalms 23:1');
     expect(pack.parseRefLine('Psalms 23:1'), (18, 23, 1));
+  }, skip: skip);
+
+  test('Branches', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final data = await BranchData.bundled();
+    final g = data.of(pack, pack.globalVerse(42, 3, 16));
+    expect(g.map((x) => x.words), containsAllInOrder(['God', 'gave']));
+    expect(g.firstWhere((x) => x.words == 'God').refs.map((r) => pack.locate(r.first)), contains((44, 5, 8))); // Romans 5:8
+    // The whole verse comes first: the man let down through the roof, told by Luke.
+    final roof = data.of(pack, pack.globalVerse(40, 2, 4));
+    expect(roof.first.words, '');
+    final luke = pack.globalVerse(41, 5, 19);
+    expect(roof.first.refs.first.first <= luke && luke <= roof.first.refs.first.last, isTrue);
+    final alms = data.of(pack, pack.globalVerse(39, 6, 1));
+    expect(alms.firstWhere((x) => x.words == 'alms').note, 'or, righteousness.');
   }, skip: skip);
 
   test('references', () {

@@ -29,6 +29,7 @@ enum Id : uint8_t {
   HIGHLIGHTS,     // colour a verse, like a highlighter
   STUDY,          // ways to study (rootword/study) and chapter-and-verse practice
   KEYBOARD,       // the M5Stack Tab5 Keyboard on Ext.Port1
+  BRANCHES,       // from a verse, the verses that speak of the same thing (rootword/branches.txt)
   COUNT
 };
 

@@ -176,7 +176,8 @@ String _about(String? root) {
   final b = StringBuffer('Root Word $appVersion (build $appBuild) for computers and phones. Free software under the GNU GPL, version 3: '
       'github.com/SorcerTek/Root-Word\n\n'
       'Fonts: Gentium Plus and Noto Serif Hebrew (SIL Open Font License).\n\n'
-      'Seek by meaning: the sentence model bge-small-en-v1.5 by BAAI (MIT License).\n\n');
+      'Seek by meaning and Branches: the sentence model bge-base-en-v1.5 by BAAI (MIT License).\n\n'
+      'Branches: the Treasury of Scripture Knowledge (public domain).\n\n');
   if (root != null) {
     for (final name in ['LICENSES.txt', 'seek/LICENSES.txt']) {
       final f = File('$root/$name');

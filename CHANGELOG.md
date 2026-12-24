@@ -3,6 +3,14 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 1.1.1
+
+- **Branches** (new switch, on by default): from any verse, see where the Bible tells the same story or says the same thing. Press and hold a verse and tap **Branches** (on a computer, click a word and choose Branches). Tap a passage to read it, or **Branch** to follow on from it; Back retraces the steps.
+  - **The same story or meaning** comes first: up to eight passages that go with the verse as a whole, best first. The man let down through the roof (Mark 2:4) leads to Luke 5:19 and Matthew 9:2. They were worked out ahead of time from the Treasury of Scripture Knowledge's links and from how close the verses, and the verses around them, are in meaning (`tools/make_related.py`), so the Tab5 and the computer show the same ones. Of 110 known pairs used to tune it, 107 are listed.
+  - **Word by word** follows: links from single words of the verse (Treasury of Scripture Knowledge, public domain), with the other readings in the KJV margin.
+- Needs four new files on the SD card, in `rootword`: `branches.txt`, `branches.idx`, `related.txt` and `related.idx`.
+- (1.1.0 was a test version with the word links only.)
+
 ## 1.0.1
 
 - **Seek finds the right passage more often**, especially for questions in everyday words. It skips asking words ("where in the bible does it talk about"), maps everyday words to the King James words ("bragging", "anonymously", "worry", "rooster"), and ranks higher the verses that hold more of the question. On 90 test questions kept aside for checking, the right passage now comes first 85% of the time (was 70%). The test questions are in `tools/seek_eval/`.
@@ -135,7 +143,7 @@ Root Word 1.0: a complete offline study Bible for the M5Stack Tab5, with six She
 
 - **Shema**: the chapter read aloud through the Tab5's speaker. Tap **Listen** in the reader's bottom bar to start at the verse at the top of the screen; the same button pauses and carries on. At the end of a chapter Shema goes on to the next one. Changing the chapter yourself stops it.
 - **Lamplight** (switch under Shema): lights each word as it is read and keeps it in view (after a hand scroll, it waits a few seconds before following again). It needs the voice's word timings (`.tim` files); a voice without them still reads aloud.
-- **Voices**: each voice is a folder in `rootword/shema/` on the SD card. Settings > Voice (under Shema) goes through the voices on the card; About shows each voice's credit. First voice: the KJV read by AudioTreasure.com.
+- **Voices**: each voice is a folder in `rootword/shema/` on the SD card. Settings > Voice (under Shema) goes through the voices on the card; About shows each voice's credit.
 - MP3 decoding by minimp3 (CC0). Shema uses no memory until Listen is tapped and frees it when stopped.
 
 ## 0.5.0
