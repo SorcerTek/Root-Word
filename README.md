@@ -88,20 +88,22 @@ voice from a zip.
 
 ## Voices
 
-Shema voices are separate downloads, on the
-[0.9.1 release](https://github.com/SorcerTek/Root-Word/releases/tag/v0.9.1)
-(Nevaeh and Danny are still to be added), each as an Old Testament zip and a New Testament zip. Unzip them and copy the `rootword` folder onto the
-card; it merges into `rootword/shema/`. Take only the voices you want, and pick
-one in Settings > Voice.
+Shema voices are separate downloads: Nevaeh and Danny are on the
+[1.1.1 release](https://github.com/SorcerTek/Root-Word/releases/tag/v1.1.1),
+the others on the [0.9.1 release](https://github.com/SorcerTek/Root-Word/releases/tag/v0.9.1).
+Each is an Old Testament zip and a New Testament zip. On the Tab5, unzip them
+and copy the `rootword` folder onto the card; it merges into `rootword/shema/`.
+On a Mac, use Settings > Add a voice from a zip. Take only the voices you want,
+and pick one in Settings > Voice.
 
 | Voice | What it sounds like | Made with |
 | --- | --- | --- |
+| Nevaeh | a young American woman, warm and soft | Kokoro-82M (Apache 2.0) |
+| Danny | an Irish man, warm and unhurried | Piper, VCTK (CC BY 4.0) |
 | Bella | a young American woman, clear and gentle | Kokoro-82M (Apache 2.0) |
 | George | a deep, warm British man | Kokoro-82M (Apache 2.0) |
 | Lewis | a warm British man | Kokoro-82M (Apache 2.0) |
 | Ruby | a young Scottish woman, soft and clear | Piper, VCTK (CC BY 4.0) |
-| Nevaeh | a young American woman, warm and soft | Kokoro-82M (Apache 2.0) |
-| Danny | an Irish man, warm and unhurried | Piper, VCTK (CC BY 4.0) |
 
 Every voice has word timings for Lamplight.
 
