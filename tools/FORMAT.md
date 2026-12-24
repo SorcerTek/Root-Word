@@ -87,6 +87,38 @@ Up to eight passages that tell the same story or say the same thing, best first
 (made by `tools/make_related.py`): global verse numbers and ranges,
 comma-separated (`25126-25127,23410`). The line is empty if there are none.
 
+### `placewords.txt`: Waymarks, one verse per line
+
+The words of each verse that name a place (made by `tools/make_waymarks.py`):
+`first-last:place` or `word:place`, comma-separated. Words are counted from 0 in
+the `kjv.txt` line split at spaces; `place` is a line of `places.txt`. The line is
+empty if the verse names no place.
+
+### `places.txt`: Waymarks, one place per line
+
+`name|kind|sure|sites|verses`:
+
+* **kind**: `town`, `region`, `mountain`, `river`, `water`, `island`, `valley` or `place`.
+* **sure**: 3 agreed, 2 likely, 1 one of several guesses, 0 not known.
+* **sites**: where it may have been, likeliest first, separated by `;`, each
+  `longitude,latitude,score,name today`.
+* **verses**: global verse numbers, comma-separated.
+
+### `waymarks.map` and `atlas.map`: map pictures
+
+`SKW1`, a u32 count, then for each tile a u32 key, offset and length, in key
+order, then the tiles: JPEGs of 256 x 256 pixels. Numbers are little-endian; key
+is `zoom << 24 | x << 12 | y`.
+
+* `waymarks.map` (`tools/make_terrain.py`, then `tools/make_maptiles.swift`): Web
+  Mercator, zooms 3 to 7 for the Bible lands and 8 to 11 for the Holy Land. It has
+  no names on it; Root Word writes them.
+* `atlas.map` (`tools/make_atlas.swift`): the old maps. The zoom of map `n` at
+  level `l` (0 to 4, each twice the one before) is `8 * n + l`.
+
+`atlas.txt` has a line for each old map: `title|years|width|height`, the size in
+pixels at level 4.
+
 ## Other files
 
 * `headings.txt`: `verse number<TAB>kind<TAB>text`, where kind is `psalm`

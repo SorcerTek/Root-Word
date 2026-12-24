@@ -177,7 +177,8 @@ String _about(String? root) {
       'github.com/SorcerTek/Root-Word\n\n'
       'Fonts: Gentium Plus and Noto Serif Hebrew (SIL Open Font License).\n\n'
       'Seek by meaning and Branches: the sentence model bge-base-en-v1.5 by BAAI (MIT License).\n\n'
-      'Branches: the Treasury of Scripture Knowledge (public domain).\n\n');
+      'Branches: the Treasury of Scripture Knowledge (public domain).\n\n'
+      'Waymarks. Places: Bible Geocoding Data by OpenBible.info (CC BY 4.0), matched here to the words of the KJV. Coasts, rivers and lakes: Natural Earth (public domain). Hills of the Holy Land: produced using Copernicus WorldDEM\u2122-90 \u00a9 DLR e.V. 2010-2014 and \u00a9 Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM\u2122-90. Old maps: Atlas of the Historical Geography of the Holy Land, George Adam Smith and J. G. Bartholomew, 1915, scanned by the Internet Archive.\n\n');
   if (root != null) {
     for (final name in ['LICENSES.txt', 'seek/LICENSES.txt']) {
       final f = File('$root/$name');

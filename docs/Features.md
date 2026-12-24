@@ -19,6 +19,7 @@ Press and hold any verse to open the **verse page**. At the top is the verse's r
 - **Write a note** (or **Read or edit note** and **Delete note**): see Notes below.
 - **Highlight**: colour the verse yellow, green, blue or pink, like a highlighter in a paper Bible. **None** takes the colour off.
 - **Branches** (from 1.1.1): see where the Bible tells the same story or says the same thing. See Branches below.
+- **The map** (from 1.2.2): shows a place the verse names. See Waymarks below.
 - **Close** (or **‹ Back**) goes back to the reader.
 
 Each choice shows a short message in the reader when it is done ("Bookmark added: John 3:16").
@@ -32,6 +33,17 @@ Press and hold a verse and tap **Branches**.
 - Tap a passage to read it, or **Branch ›** to see that verse's own branches. **‹ Back** retraces your steps.
 
 More about it: [Branches](Branches.md). It needs `branches.txt`, `branches.idx`, `related.txt` and `related.idx` in the card's `rootword` folder.
+
+## Waymarks
+
+The places the Bible names, on a map (from 1.2.2).
+
+- Press and hold a **place name** and tap its **map** button on the verse page. Hold another word of the verse and the page offers up to three of the places the verse names.
+- **Maps** on the Books page opens the map to look around. Drag to move, pinch or tap **+** and **−** to zoom. The Holy Land is sharp down to single towns.
+- Tap a place to see its name today and how sure its site is, then tap **verses** to list every verse that names it. A hollow dot means scholars do not agree on the site.
+- **Old maps** has sixteen maps from an atlas of 1915, like those in the back of a Bible.
+
+More about it: [Waymarks](Waymarks.md). It needs `places.txt`, `places.idx`, `placewords.txt`, `placewords.idx`, `waymarks.map`, `atlas.map` and `atlas.txt` in the card's `rootword` folder.
 
 ## Notes
 
@@ -125,6 +137,7 @@ Tap **Books**, then **Settings** at the top right, to turn each feature on or of
 | Notes | Write notes on verses. |
 | Highlights | Colour a verse. |
 | Branches | From a verse, the same story or meaning elsewhere in the Bible. |
+| Waymarks | The places the Bible names, on a map. |
 | Study | The Study page: guides and practice. |
 | Tab5 keyboard | Use the M5Stack Tab5 Keyboard. |
 

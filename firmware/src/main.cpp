@@ -13,6 +13,7 @@
 #include <esp_lcd_mipi_dsi.h>
 #include <lgfx/v1/platforms/esp32p4/Panel_DSI.hpp>
 
+#include "cores.h"
 #include "board.h"
 #include "seek.h"
 #include "boot.h"
@@ -30,6 +31,7 @@
 #include "rwlog.h"
 #include "tab5kb.h"
 #include "verseref.h"
+#include "waymarks.h"
 #include "wellspring.h"
 
 #ifndef ROOTWORD_VERSION
@@ -38,7 +40,7 @@
 
 namespace {
 
-enum class Screen { Reader, Books, Chapters, Message, Settings, Word, About, Seek, Bookmarks, Verse, Note, Notes, Study, Guide, Practice, Branches };
+enum class Screen { Reader, Books, Chapters, Message, Settings, Word, About, Seek, Bookmarks, Verse, Note, Notes, Study, Guide, Practice, Branches, Map, PlaceVerses, Atlas };
 
 enum ButtonId {
   BTN_BOOKS = 1,
@@ -57,6 +59,11 @@ enum ButtonId {
   BTN_STUDY,
   BTN_GUIDE_READ,
   BTN_GUIDE_NOTE,
+  BTN_MAPS,
+  BTN_CLOSER,
+  BTN_FARTHER,
+  BTN_PLACE,
+  BTN_ATLAS,
 };
 
 M5Canvas g_canvas(&M5.Display);
@@ -546,6 +553,13 @@ void openAbout() {
   if (g_pack.storage()->exists(g_pack.root() + "/branches.idx"))
     g_doc.para("Branches: the Treasury of Scripture Knowledge (public domain), and closeness in meaning worked out with the "
                "sentence model bge-base-en-v1.5 by BAAI (MIT licence).", small, Doc::BODY, 10);
+  if (g_pack.storage()->exists(g_pack.root() + "/waymarks.map"))
+    g_doc.para("Waymarks. Places: Bible Geocoding Data by OpenBible.info (CC BY 4.0), matched here to the words of the KJV. "
+               "Coasts, rivers and lakes: Natural Earth (public domain). "
+               "Hills of the Holy Land: produced using Copernicus WorldDEM\xE2\x84\xA2-90 \xC2\xA9" " DLR e.V. 2010-2014 and \xC2\xA9" " Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. "
+               "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM\xE2\x84\xA2-90. "
+               "Old maps: Atlas of the Historical Geography of the Holy Land, George Adam Smith and J. G. Bartholomew, 1915, scanned by the Internet Archive.",
+               small, Doc::BODY, 10);
   showDoc(Screen::About, "About");
 }
 
@@ -963,13 +977,14 @@ void settingsTap(int x, int y) {
 // ---------------------------------------------------------------- drawing
 
 bool guideBar();
+extern int g_mapPanel, g_plateShown;
 extern bool g_guideHasRef;
 extern verseref::Ref g_guideRef;
 extern int g_guide;
 extern std::vector<study::Guide> g_guides;
 bool booksBar() {
   return features::on(features::SEEK) || features::on(features::BOOKMARKS) || features::on(features::NOTES) ||
-         features::on(features::STUDY);
+         features::on(features::STUDY) || features::on(features::WAYMARKS);
 }
 int booksViewH() { return H - BAR_H - (booksBar() ? BAR_H : 0); }
 
@@ -1012,12 +1027,13 @@ void layoutButtons() {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, bh, BTN_BACK, g_screen == Screen::Chapters ? "‹ Books" : "‹ Back"});
     if (g_screen == Screen::Books) {
       g_buttons.push_back({(int16_t)(W - m - 190), (int16_t)m, 190, bh, BTN_SETTINGS, "Settings"});
-      // The bottom bar: Seek, Bookmarks, Notes, Study (those that are switched on).
+      // The bottom bar: Seek, Bookmarks, Notes, Study, Maps (those that are switched on).
       std::vector<std::pair<int, const char*>> tools;
       if (features::on(features::SEEK)) tools.push_back({BTN_SEEK, "Seek"});
       if (features::on(features::BOOKMARKS)) tools.push_back({BTN_BOOKMARKS, "Bookmarks"});
       if (features::on(features::NOTES)) tools.push_back({BTN_NOTES, "Notes"});
       if (features::on(features::STUDY)) tools.push_back({BTN_STUDY, "Study"});
+      if (features::on(features::WAYMARKS)) tools.push_back({BTN_MAPS, "Maps"});
       int n = (int)tools.size(), x = m;
       for (int k = 0; k < n; k++) {
         int w = (W - (n + 1) * m) / n;
@@ -1030,6 +1046,17 @@ void layoutButtons() {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK, "\xE2\x80\xB9 Done"});
   } else if (g_screen != Screen::Message) {
     g_buttons.push_back({(int16_t)m, (int16_t)m, 170, (int16_t)(BAR_H - 2 * m), BTN_BACK, "\xE2\x80\xB9 Back"});
+    if (g_screen == Screen::Map) {
+      int s = 88, by = H - g_mapPanel - 18 - s;
+      g_buttons.push_back({(int16_t)(W - 18 - s), (int16_t)by, (int16_t)s, (int16_t)s, BTN_FARTHER, "\xE2\x88\x92"});
+      g_buttons.push_back({(int16_t)(W - 18 - s), (int16_t)(by - s - 14), (int16_t)s, (int16_t)s, BTN_CLOSER, "+"});
+      if (g_plateShown < 0) g_buttons.push_back({18, (int16_t)by, 220, (int16_t)s, BTN_ATLAS, "Old maps"});
+      if (g_mapPanel) {
+        int n = (int)waymarks::chosenPlace().verses.size();
+        g_buttons.push_back({(int16_t)(W - 32 - 230), (int16_t)(H - g_mapPanel + 18), 230, 82, BTN_PLACE,
+                             String(n) + (n == 1 ? " verse \xE2\x80\xBA" : " verses \xE2\x80\xBA")});
+      }
+    }
     if (guideBar()) {
       bool read = g_guideHasRef, note = features::on(features::NOTES) && !g_guides[g_guide].note.isEmpty();
       int16_t y = (int16_t)(H - BAR_H + m), bh = (int16_t)(BAR_H - 2 * m);
@@ -1136,7 +1163,10 @@ const uint16_t* rowSource(int y, void*) {
 void presentCanvas(int y0, int y1) {
   if (y0 >= y1) return;
   if (screen::turned()) screen::copyRows((const uint16_t*)g_canvas.getBuffer(), H, y0, y1 - y0, y0);
-  else screen::present(y0, y1, rowSource, nullptr);
+  else if (g_screen == Screen::Map) {  // smoother with a core for each half
+    int mid = (y0 + y1) / 2;
+    cores::both([&](int half) { screen::present(half ? mid : y0, half ? y1 : mid, rowSource, nullptr); });
+  } else screen::present(y0, y1, rowSource, nullptr);
 }
 
 void present(int y0, int y1) {
@@ -1176,6 +1206,13 @@ void drawVerseMenu(const Theme& t);
 void drawNote(const Theme& t);
 void drawNotesList(const Theme& t);
 void drawBranches(const Theme& t);
+void drawMap(const Theme& t);
+extern int g_mapPanel;
+bool g_mapDrawn = false;  // the whole map screen is on the canvas
+// While the map moves, only the map itself is drawn again.
+bool mapOnly() { return g_screen == Screen::Map && g_mapDrawn && waymarks::moving(); }
+void drawPlaceVerses(const Theme& t);
+void drawAtlas(const Theme& t);
 void drawStudy(const Theme& t);
 void drawPractice(const Theme& t);
 void drawButtonFit(const Button& b, const Theme& t);
@@ -1186,6 +1223,8 @@ void drawBattery(const Theme& t, int x, int y, uint32_t bg);
 void render() {
   const Theme& t = theme();
   layoutButtons();
+  if (g_screen != Screen::Map) g_mapDrawn = false;
+  bool moving = mapOnly();
   if (g_screen == Screen::Message) {
     drawMessage(t);
   } else if (g_screen == Screen::Seek) {
@@ -1200,6 +1239,12 @@ void render() {
     drawNotesList(t);
   } else if (g_screen == Screen::Branches) {
     drawBranches(t);
+  } else if (g_screen == Screen::Map) {
+    drawMap(t);
+  } else if (g_screen == Screen::PlaceVerses) {
+    drawPlaceVerses(t);
+  } else if (g_screen == Screen::Atlas) {
+    drawAtlas(t);
   } else if (g_screen == Screen::Study) {
     drawStudy(t);
   } else if (g_screen == Screen::Practice) {
@@ -1260,7 +1305,9 @@ void render() {
     g_canvas.setTextDatum(textdatum_t::top_left);
     for (auto& b : g_buttons) drawButtonFit(b, t);
   }
-  present(0, H);
+  if (g_screen == Screen::Map) vsync::wait();
+  if (moving) present(BAR_H, H - g_mapPanel);
+  else present(0, H);
   g_drawnScroll = (int)g_scroll.pos;
   g_dirty = false;
   g_scrolled = false;
@@ -2155,16 +2202,17 @@ int highlightOf(int book, int chapter, int verse) {
 
 // Press and hold a verse: its reference in large type (to read out to someone),
 // how to say it, and what can be done with it: bookmark, note, highlight.
-enum VerseMenuId { VM_BOOKMARK = 100, VM_NOTE, VM_DELNOTE, VM_CLOSE, VM_BRANCHES, VM_HL0 = 120 };
+enum VerseMenuId { VM_BOOKMARK = 100, VM_NOTE, VM_DELNOTE, VM_CLOSE, VM_BRANCHES, VM_PLACE0 = 110, VM_HL0 = 120 };
 int g_vmVerse = 0;         // index in the chapter open in the reader
 bool g_vmConfirm = false;  // "Delete note" was tapped once
+std::vector<waymarks::Mention> g_vmPlaces;  // places to offer on the map
 std::vector<Button> g_vmButtons;
 std::vector<std::string> g_vmLines;
 int g_vmTextY = 0;
 
 bool verseMenuOn() {
   return features::on(features::BOOKMARKS) || features::on(features::NOTES) || features::on(features::HIGHLIGHTS) ||
-         features::on(features::BRANCHES);
+         features::on(features::BRANCHES) || features::on(features::WAYMARKS);
 }
 
 int vmNumber() { return g_reader.verse(g_vmVerse).number; }
@@ -2204,11 +2252,23 @@ void layoutVerseMenu() {
     }
     y += sh + gap;
   }
-  if (features::on(features::BRANCHES)) {
-    g_vmButtons.push_back({(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)sh, VM_BRANCHES,
-                           "Branches: the same story or meaning"});
-    y += sh + gap;
+  // Waymarks: the place under the finger, or the first few the verse names. In
+  // landscape they share a row with Branches.
+  int places = (int)std::min<size_t>(g_vmPlaces.size(), 3);
+  bool branches = features::on(features::BRANCHES), share = land && branches && places;
+  int half = (w - 14) / 2, px = share ? x + w - half : x, pw = share ? half : w;
+  if (branches) {
+    g_vmButtons.push_back({(int16_t)x, (int16_t)y, (int16_t)(share ? half : w), (int16_t)sh, VM_BRANCHES,
+                           share ? "Branches" : "Branches: the same story or meaning"});
+    if (!share) y += sh + gap;
   }
+  for (int i = 0; i < places; i++) {
+    int g = 12, bw = (pw - (places - 1) * g) / places;
+    String name = g_vmPlaces[i].name.c_str();
+    g_vmButtons.push_back({(int16_t)(px + i * (bw + g)), (int16_t)y, (int16_t)bw, (int16_t)sh, VM_PLACE0 + i,
+                           places == 1 ? name + " on the map" : "Map: " + name});
+  }
+  if (places) y += sh + gap;
   if (features::on(features::HIGHLIGHTS)) {
     int n = HL_COUNT, g = 12, sw = (w - (n - 1) * g) / n;
     for (int i = 0; i < n; i++)
@@ -2220,8 +2280,21 @@ void layoutVerseMenu() {
     g_vmButtons.push_back({(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)sh, VM_CLOSE, "Close"});
 }
 
-void openVerseMenu(int verse) {
+// word: the word under the finger, so that a place name there is the one offered.
+void openVerseMenu(int verse, int word) {
   leaveReader();
+  g_vmPlaces.clear();
+  if (features::on(features::WAYMARKS)) {
+    for (auto& m : waymarks::inVerse(g_pack, g_reader.verse(verse).verse)) {
+      if (word >= m.first && word <= m.last) {
+        g_vmPlaces.assign(1, m);
+        break;
+      }
+      bool had = false;
+      for (auto& o : g_vmPlaces) had |= o.place == m.place;
+      if (!had) g_vmPlaces.push_back(m);
+    }
+  }
   g_vmVerse = verse;
   g_vmConfirm = false;
   g_screen = Screen::Verse;
@@ -2271,6 +2344,7 @@ void drawVerseMenu(const Theme& t) {
 void openNote(int book, int chapter, int verse, const std::string& tmpl, Screen back);
 void openNotesList();
 void openBranches(uint32_t verse, bool remember);
+void openMap(int place, Screen back);
 
 void verseMenuTap(int x, int y) {
   int vn = vmNumber();
@@ -2283,6 +2357,9 @@ void verseMenuTap(int x, int y) {
       openNote(g_book, g_chapter, vn, "", Screen::Reader);
     } else if (b.id == VM_BRANCHES) {
       openBranches(g_reader.verse(g_vmVerse).verse, false);
+    } else if (b.id >= VM_PLACE0 && b.id < VM_HL0) {
+      openMap(g_vmPlaces[b.id - VM_PLACE0].place, Screen::Reader);
+      return;
     } else if (b.id == VM_DELNOTE) {
       if (!g_vmConfirm) {
         g_vmConfirm = true;
@@ -2555,6 +2632,220 @@ void drawBranches(const Theme& t) {
   locateVerse(g_brVerse, b, c, v);
   drawHeader(t, "Branches: " + verseRef(b, c, v));
   for (auto& bt : g_buttons) drawButton(g_canvas, bt, t, rwfont::bold(30));
+}
+
+// ---------------------------------------------------------------- Waymarks
+
+// The map (see waymarks.h), with a panel at the bottom about the place chosen on
+// it; from there, the list of the verses that name the place.
+Screen g_mapBack = Screen::Reader;  // where Back goes
+int g_mapPlace = -1;                // the place that was chosen when the old maps were opened
+std::vector<std::string> g_mapAbout;
+int g_mapPanel = 0;                 // height of the panel (0: nothing chosen)
+int g_plateShown = -1;              // the old map on the screen (-1: the Bible lands)
+std::vector<waymarks::Plate> g_plates;
+int g_atlasScroll = 0;
+constexpr int ATLAS_ROW_H = 118;
+struct PlaceRow {
+  std::string ref;
+  std::vector<std::string> lines;
+};
+std::vector<std::pair<int, PlaceRow>> g_placeRows;  // rows read so far, newest last
+constexpr int PLACE_ROW_H = 146;
+
+void layoutMap() {
+  g_mapPanel = 0;
+  if (waymarks::chosen() >= 0) {
+    g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+    g_mapAbout = seekLines(waymarks::chosenPlace().about, W - 64, W > H ? 2 : 4);
+    g_mapPanel = 18 + 82 + 10 + (int)g_mapAbout.size() * 36 + 20;
+  }
+  waymarks::setCovered(g_mapPanel);
+}
+
+void chooseOnMap(int place, bool goThere) {
+  g_mapDrawn = false;
+  waymarks::choose(place, false);  // for the words of the panel, and so its height
+  layoutMap();
+  if (place >= 0) waymarks::choose(place, goThere);
+  g_dirty = true;
+}
+
+void openMap(int place, Screen back) {
+  leaveReader();
+  if (!waymarks::open(g_pack)) {
+    g_doc.clear();
+    g_doc.para(("The map could not be opened: " + waymarks::error() + ".").c_str(), rwfont::body(1, rwfont::REGULAR),
+               Doc::BODY, 20);
+    g_doc.para("Waymarks needs waymarks.map, places and placewords (.txt and .idx) in the rootword folder on the SD "
+               "card.",
+               rwfont::body(1, rwfont::REGULAR), Doc::MUTED, 20);
+    showDoc(Screen::Word, "Waymarks");
+    return;
+  }
+  g_mapBack = back;
+  g_plateShown = -1;
+  g_screen = Screen::Map;
+  g_scroll.stop();
+  waymarks::setArea(W, BAR_H, H - BAR_H);
+  waymarks::setNight(g_night);
+  waymarks::home();
+  chooseOnMap(place, true);
+}
+
+void drawMap(const Theme& t) {
+  waymarks::draw(g_canvas);
+  if (mapOnly()) {  // the header and the panel are still there from the last frame
+    for (auto& b : g_buttons)
+      if (b.y >= BAR_H && b.y < H - g_mapPanel) drawButtonFit(b, t);
+    return;
+  }
+  g_mapDrawn = true;
+  drawHeader(t, g_plateShown >= 0 ? String(g_plates[g_plateShown].title.c_str()) : String("Waymarks"));
+  if (g_mapPanel) {
+    int y = H - g_mapPanel;
+    g_canvas.fillRect(0, y, W, g_mapPanel, t.bg);
+    g_canvas.drawFastHLine(0, y, W, t.line);
+    std::string name = waymarks::chosenPlace().name;
+    g_canvas.setFont(rwfont::bold(36));
+    if (g_canvas.textWidth(name.c_str()) > W - 330) g_canvas.setFont(rwfont::bold(28));
+    g_canvas.setTextColor(t.verseNum);
+    g_canvas.setTextDatum(textdatum_t::middle_left);
+    g_canvas.drawString(name.c_str(), 32, y + 18 + 41);
+    g_canvas.setTextDatum(textdatum_t::top_left);
+    g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+    g_canvas.setTextColor(t.text);
+    int ly = y + 18 + 82 + 10;
+    for (auto& l : g_mapAbout) {
+      g_canvas.drawString(l.c_str(), 32, ly);
+      ly += 36;
+    }
+  }
+  for (auto& b : g_buttons) drawButtonFit(b, t);
+}
+
+void mapTap(int x, int y) {
+  if (y < BAR_H || y >= H - g_mapPanel || g_plateShown >= 0) return;
+  chooseOnMap(waymarks::hit(x, y), false);
+}
+
+// The old maps: a list, and each on the map screen.
+void openAtlas(int scroll) {
+  g_plates = waymarks::plates(g_pack);
+  g_plateShown = -1;
+  if (g_plates.empty()) {
+    g_doc.clear();
+    g_doc.para("The old maps need atlas.map and atlas.txt in the rootword folder on the SD card.",
+               rwfont::body(1, rwfont::REGULAR), Doc::MUTED, 20);
+    showDoc(Screen::Word, "Old maps");
+    return;
+  }
+  g_screen = Screen::Atlas;
+  g_scroll.stop();
+  g_scroll.pos = scroll;
+  g_scroll.setMax((int)g_plates.size() * ATLAS_ROW_H + 100 - (H - BAR_H));
+  g_dirty = true;
+}
+
+void drawAtlas(const Theme& t) {
+  g_canvas.fillScreen(t.bg);
+  int y = BAR_H + 8 - (int)g_scroll.pos;
+  for (auto& p : g_plates) {
+    if (y > -ATLAS_ROW_H && y < H) {
+      g_canvas.setFont(rwfont::bold(30));
+      g_canvas.setTextColor(t.verseNum);
+      g_canvas.drawString(p.title.c_str(), 32, y + 14);
+      g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+      g_canvas.setTextColor(t.heading);
+      g_canvas.drawString(p.years.c_str(), 32, y + 60);
+      g_canvas.drawFastHLine(32, y + ATLAS_ROW_H - 6, W - 64, t.line);
+    }
+    y += ATLAS_ROW_H;
+  }
+  g_canvas.setFont(rwfont::body(0, rwfont::ITALIC));
+  g_canvas.setTextColor(t.heading);
+  g_canvas.drawString("From George Adam Smith\xE2\x80\x99s atlas of 1915.", 32, y + 14);
+  drawHeader(t, "Old maps");
+  for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+}
+
+void atlasTap(int y) {
+  int i = (y - BAR_H - 8 + (int)g_scroll.pos) / ATLAS_ROW_H;
+  if (y < BAR_H + 8 || i < 0 || i >= (int)g_plates.size()) return;
+  g_atlasScroll = (int)g_scroll.pos;
+  waymarks::setArea(W, BAR_H, H - BAR_H);
+  waymarks::setNight(g_night);
+  g_mapPanel = 0;
+  if (!waymarks::openPlate(g_pack, i, g_plates[i])) {
+    g_doc.clear();
+    g_doc.para(("The map could not be opened: " + waymarks::error() + ".").c_str(), rwfont::body(1, rwfont::REGULAR),
+               Doc::BODY, 20);
+    showDoc(Screen::Word, "Old maps");
+    return;
+  }
+  g_plateShown = i;
+  g_mapDrawn = false;
+  g_screen = Screen::Map;
+  g_scroll.stop();
+  g_dirty = true;
+}
+
+void openPlaceVerses() {
+  g_placeRows.clear();
+  g_screen = Screen::PlaceVerses;
+  g_scroll.stop();
+  g_scroll.pos = 0;
+  g_scroll.setMax((int)waymarks::chosenPlace().verses.size() * PLACE_ROW_H + 30 - (H - BAR_H));
+  g_dirty = true;
+}
+
+// A verse of the list. They are read as they come into view: Jerusalem has hundreds.
+const PlaceRow& placeRow(int i) {
+  for (auto& r : g_placeRows)
+    if (r.first == i) return r.second;
+  uint32_t verse = waymarks::chosenPlace().verses[i];
+  int b, c, v;
+  locateVerse(verse, b, c, v);
+  PlaceRow r;
+  r.ref = verseRef(b, c, v).c_str();
+  std::string text;
+  g_pack.readLine("kjv", verse, text);
+  g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+  r.lines = seekLines(text, W - 64, 2);
+  if (g_placeRows.size() >= 40) g_placeRows.erase(g_placeRows.begin());
+  g_placeRows.push_back({i, r});
+  return g_placeRows.back().second;
+}
+
+void drawPlaceVerses(const Theme& t) {
+  g_canvas.fillScreen(t.bg);
+  int n = (int)waymarks::chosenPlace().verses.size(), scroll = (int)g_scroll.pos;
+  for (int i = scroll / PLACE_ROW_H; i < n; i++) {
+    int y = BAR_H + 8 + i * PLACE_ROW_H - scroll;
+    if (y >= H) break;
+    const PlaceRow& r = placeRow(i);
+    g_canvas.setFont(rwfont::bold(30));
+    g_canvas.setTextColor(t.verseNum);
+    g_canvas.drawString(r.ref.c_str(), 32, y + 8);
+    g_canvas.setFont(rwfont::body(0, rwfont::REGULAR));
+    g_canvas.setTextColor(t.text);
+    int ly = y + 50;
+    for (auto& l : r.lines) {
+      g_canvas.drawString(l.c_str(), 32, ly);
+      ly += 38;
+    }
+    g_canvas.drawFastHLine(32, y + PLACE_ROW_H - 8, W - 64, t.line);
+  }
+  drawHeader(t, waymarks::chosenPlace().name.c_str());
+  for (auto& b : g_buttons) drawButton(g_canvas, b, t, rwfont::bold(30));
+}
+
+void placeVersesTap(int y) {
+  int i = (y - BAR_H - 8 + (int)g_scroll.pos) / PLACE_ROW_H;
+  if (y < BAR_H + 8 || i < 0 || i >= (int)waymarks::chosenPlace().verses.size()) return;
+  int b, c, v;
+  locateVerse(waymarks::chosenPlace().verses[i], b, c, v);
+  openVerse(b, c, v);
 }
 
 // ---------------------------------------------------------------- Note editor
@@ -3650,6 +3941,19 @@ void handleKeys() {
         if (b.id == 201) nextQuestion();
       continue;
     }
+    if (g_screen == Screen::Map) {
+      int step = 160;
+      if (k == tab5kb::UP) waymarks::nudge(0, step);
+      else if (k == tab5kb::DOWN) waymarks::nudge(0, -step);
+      else if (k == tab5kb::LEFT) waymarks::nudge(step, 0);
+      else if (k == tab5kb::RIGHT) waymarks::nudge(-step, 0);
+      else if (k == '+' || k == '=') waymarks::zoomBy(1);
+      else if (k == '-') waymarks::zoomBy(-1);
+      else if (k == tab5kb::ENTER && waymarks::chosen() >= 0) openPlaceVerses();
+      else if (k == tab5kb::ESC || k == tab5kb::BACKSPACE) onButton(BTN_BACK);
+      g_dirty = true;
+      continue;
+    }
     int view = (g_screen == Screen::Seek ? seekResultsBottom() - seekResultsTop()
                 : g_screen == Screen::Reader ? H - 2 * BAR_H
                                              : H - BAR_H);
@@ -3709,11 +4013,29 @@ void onButton(int id) {
     case BTN_GUIDE_READ: guideRead(); break;
     case BTN_GUIDE_NOTE: guideNote(); break;
     case BTN_LISTEN: listen(); break;
+    case BTN_MAPS: openMap(-1, Screen::Books); break;
+    case BTN_CLOSER: waymarks::zoomBy(1); break;
+    case BTN_FARTHER: waymarks::zoomBy(-1); break;
+    case BTN_PLACE: openPlaceVerses(); break;
+    case BTN_ATLAS:
+      g_mapPlace = waymarks::chosen();
+      openAtlas(0);
+      break;
     case BTN_BACK:
       if (g_screen == Screen::Note) {
         noteDone();
       } else if (g_screen == Screen::Branches) {
         branchesBack();
+      } else if (g_screen == Screen::PlaceVerses) {
+        g_screen = Screen::Map;
+        g_scroll.stop();
+        g_dirty = true;
+      } else if (g_screen == Screen::Map && g_plateShown >= 0) {
+        openAtlas(g_atlasScroll);
+      } else if (g_screen == Screen::Atlas) {
+        openMap(g_mapPlace, g_mapBack);
+      } else if (g_screen == Screen::Map && g_mapBack == Screen::Books) {
+        openBooks();
       } else if (g_screen == Screen::Notes || g_screen == Screen::Study) {
         openBooks();
       } else if (g_screen == Screen::Guide || g_screen == Screen::Practice) {
@@ -3747,7 +4069,9 @@ void handleInput() {
   } else if ((g_screen == Screen::Books && booksBar()) || guideBar()) {
     bottom = H - BAR_H;
   }
-  if (g_scroll.update(tap, top, bottom)) {
+  if (g_screen == Screen::Map) {
+    if (waymarks::touch(tap)) g_dirty = true;
+  } else if (g_scroll.update(tap, top, bottom)) {
     g_scrolled = true;
     if (g_screen == Screen::Reader) {
       saveSoon();
@@ -3792,6 +4116,18 @@ void handleInput() {
     branchesTap(tap.x, tap.y);
     return;
   }
+  if (g_screen == Screen::Map) {
+    mapTap(tap.x, tap.y);
+    return;
+  }
+  if (g_screen == Screen::PlaceVerses) {
+    placeVersesTap(tap.y);
+    return;
+  }
+  if (g_screen == Screen::Atlas) {
+    atlasTap(tap.y);
+    return;
+  }
   if (g_screen == Screen::Study) {
     studyTap(tap.x, tap.y);
     return;
@@ -3814,7 +4150,7 @@ void handleInput() {
     int verse, word;
     // Press and hold a verse: the verse menu (bookmark, note, highlight).
     if (tap.held && verseMenuOn() && g_reader.wordAt(tap.x, docY, verse, word)) {
-      openVerseMenu(verse);
+      openVerseMenu(verse, word);
       return;
     }
     // Notes: tap the blue ribbon (or the verse number beside it) to read the note.
@@ -3984,6 +4320,11 @@ void loop() {
   if (!updateDim()) handleInput();
   handleKeys();
   updateOrient();
+  if (g_screen == Screen::Map) {
+    if (waymarks::work()) g_dirty = true;
+  } else if (g_screen != Screen::PlaceVerses) {
+    waymarks::close();  // the map was left: give its memory back
+  }
   if (g_dirty) {
     render();
     g_lastFrameMs = millis();
@@ -4005,5 +4346,5 @@ void loop() {
     g_toastUntil = 0;
     g_dirty = true;
   }
-  delay(g_scroll.moving() ? 1 : 10);
+  delay(g_scroll.moving() || (g_screen == Screen::Map && waymarks::moving()) ? 1 : 10);
 }

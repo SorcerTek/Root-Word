@@ -14,4 +14,9 @@ for f in LICENSES.txt manifest.txt books.tsv chapters.bin verseflags.bin heading
 done
 cp "$src"/seek/* assets/pack/seek/
 cp "$src"/study/*.txt assets/pack/study/
-du -sh assets/pack
+# Waymarks is read from the app itself, whichever data folder is in use.
+mkdir -p assets/waymarks
+for f in places.txt places.idx placewords.txt placewords.idx waymarks.map atlas.map atlas.txt; do
+  cp "$src/$f" assets/waymarks/
+done
+du -sh assets/pack assets/waymarks

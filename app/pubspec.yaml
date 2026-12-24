@@ -1,7 +1,7 @@
 name: root_word
 description: Root Word for Mac and Android - the King James Bible with the Greek and Hebrew behind it, read aloud.
 publish_to: 'none'
-version: 1.1.1+6
+version: 1.2.2+8
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -26,6 +26,7 @@ flutter:
     - assets/boot/
     - assets/art/
     - assets/meaning/
+    - assets/waymarks/
     - assets/pack/
     - assets/pack/seek/
     - assets/pack/study/

@@ -14,11 +14,13 @@ import '../settings.dart';
 import '../study.dart';
 import '../theme.dart';
 import '../userdata.dart';
+import '../waymarks.dart';
 import '../wellspring.dart';
 import 'books_screen.dart';
 import 'branches_screen.dart';
 import 'help_screen.dart';
 import 'lists_screens.dart';
+import 'map_screen.dart';
 import 'seek_screen.dart';
 import 'settings_screen.dart';
 import 'study_screen.dart';
@@ -176,6 +178,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final ref = a.pack!.ref(a.book, a.chapter, v.number);
     final english = word >= 0 && word < v.words.length ? bareEnglish(v.words[word]) : '';
     final greek = a.pack!.books[a.book].nt ? 'Greek' : 'Hebrew';
+    final place = a.settings.on(Feature.waymarks) && word >= 0
+        ? await Waymarks.load().then<Place?>((w) => w.at(v.verse, word)).catchError((_) => null)
+        : null;
+    if (!mounted) return;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     PopupMenuItem<String> item(String value, IconData icon, String text, {Color? color}) => PopupMenuItem(
           value: value,
@@ -200,6 +206,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         ),
         if (english.isNotEmpty && a.settings.on(Feature.wellspring))
           item('well', Icons.water_drop, 'Wellspring: the $greek behind \u201C$english\u201D'),
+        if (place != null) item('map', Icons.place, 'Waymarks: ${place.name} on the map', color: c.red),
         if (a.settings.on(Feature.branches))
           item('branch', Icons.account_tree, 'Branches: the same story or meaning elsewhere'),
         const PopupMenuDivider(),
@@ -251,6 +258,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
     switch (choice) {
       case 'well':
         _openWord(verseIndex, word);
+      case 'map':
+        openMap(context, place: place!.id);
       case 'branch':
         openBranches(context, a, v.verse);
       case 'mark':
@@ -525,6 +534,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
               if (a.settings.on(Feature.study))
                 _BarButton(
                     icon: Icons.school, label: 'Study', color: c.barText, onTap: () => _push(const StudyScreen())),
+              if (a.settings.on(Feature.waymarks))
+                _BarButton(icon: Icons.map_outlined, label: 'Maps', color: c.barText, onTap: () => openMap(context)),
               if (a.settings.on(Feature.notes))
                 _BarButton(
                     icon: Icons.sticky_note_2,

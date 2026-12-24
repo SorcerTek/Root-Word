@@ -43,6 +43,9 @@ constexpr Info INFO[COUNT] = {
      "Press and hold a verse, then tap Branches to see where the Bible tells the same story or says the same "
      "thing.",
      true, -1},
+    {WAYMARKS, "f_way", "Waymarks",
+     "Press and hold a place name to see it on a map, or tap Maps on the Books page. \u201CSet thee up waymarks.\u201D",
+     true, -1},
 };
 
 // The table must list the features in the same order as the Id enum (0.7.3 and

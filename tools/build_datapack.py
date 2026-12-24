@@ -641,6 +641,23 @@ Strong's Greek and Hebrew dictionaries
 
 CC BY 4.0:   https://creativecommons.org/licenses/by/4.0/
 CC BY-SA:    https://creativecommons.org/licenses/by-sa/4.0/
+
+Waymarks: places and maps
+  Places: Bible Geocoding Data by OpenBible.info (CC BY 4.0), matched here to
+  the words of the KJV. https://www.openbible.info/geo/ ,
+  https://creativecommons.org/licenses/by/4.0/
+  Coasts, rivers and lakes: Natural Earth (public domain).
+  https://www.naturalearthdata.com
+  Hills of the Holy Land: "produced using Copernicus WorldDEM™-90 © DLR e.V.
+  2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under
+  COPERNICUS by the European Union and ESA; all rights reserved".
+  The organisations in charge of the Copernicus programme by law or by
+  delegation do not incur any liability for any use of the Copernicus
+  WorldDEM™-90.
+  Anyone who shares the maps further must keep these two Copernicus notices.
+  Old maps: Atlas of the Historical Geography of the Holy Land, George Adam
+  Smith and J. G. Bartholomew, 1915, scanned by the Internet Archive. Public
+  domain in the United States.
 """
 
 

@@ -7,15 +7,23 @@ import '../app_state.dart';
 import '../settings.dart';
 import '../theme.dart';
 import '../userdata.dart';
+import '../waymarks.dart';
 import 'branches_screen.dart';
 import 'lists_screens.dart';
+import 'map_screen.dart';
 
 Future<void> showVerseSheet(BuildContext context, AppState a, int book, int chapter, int verse,
-    {VoidCallback? onReadFromHere}) {
+    {VoidCallback? onReadFromHere}) async {
   final c = RwColors.of(a.settings.night);
   final p = a.pack!;
   final key = VerseKey(book, chapter, verse);
   final text = p.kjv.line(p.globalVerse(book, chapter, verse));
+  // The places the verse names, each once.
+  final places = a.settings.on(Feature.waymarks)
+      ? await Waymarks.load().then((w) =>
+          {for (final m in w.inVerse(p.globalVerse(book, chapter, verse))) m.place: w.places[m.place]}.values.toList()).catchError((_) => <Place>[])
+      : <Place>[];
+  if (!context.mounted) return;
   return showModalBottomSheet(
     context: context,
     backgroundColor: c.bg,
@@ -75,6 +83,15 @@ Future<void> showVerseSheet(BuildContext context, AppState a, int book, int chap
                         onPressed: () {
                           Navigator.pop(sheet);
                           openBranches(context, a, p.globalVerse(book, chapter, verse));
+                        },
+                      ),
+                    for (final w in places)
+                      OutlinedButton.icon(
+                        icon: Icon(Icons.place, color: c.red),
+                        label: Text(w.name),
+                        onPressed: () {
+                          Navigator.pop(sheet);
+                          openMap(context, place: w.id);
                         },
                       ),
                     if (s.on(Feature.shema) && onReadFromHere != null)

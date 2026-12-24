@@ -3,6 +3,14 @@
 Root Word uses semantic versioning (MAJOR.MINOR.PATCH). The version is set in
 one place, `custom_version` in `firmware/platformio.ini`.
 
+## 1.2.2
+
+- **Waymarks** (new switch, on by default): the places the Bible names, on a map. Press and hold a place name and tap its map button (on a computer, click the name and choose Waymarks), or open **Maps** from the Books page (on a computer, the top bar). Zoom from the whole Bible world down to single towns in the Holy Land. Tap a place for its name today, how sure its site is, and every verse that names it. 4,993 verses name at least one place.
+- **Old maps**: sixteen maps from George Adam Smith's atlas of 1915, from Egypt and Sinai to Paul's travels, with plans of Jerusalem.
+- On a computer, **Find a place** looks for a place by name.
+- Needs seven new files on the SD card, in `rootword`: `places.txt`, `places.idx`, `placewords.txt`, `placewords.idx`, `waymarks.map`, `atlas.map` and `atlas.txt` (about 60 MB).
+- (1.2.0 and 1.2.1 were test versions.)
+
 ## 1.1.1
 
 - **Branches** (new switch, on by default): from any verse, see where the Bible tells the same story or says the same thing. Press and hold a verse and tap **Branches** (on a computer, click a word and choose Branches). Tap a passage to read it, or **Branch** to follow on from it; Back retraces the steps.

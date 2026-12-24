@@ -11,7 +11,7 @@ good ways of studying.
 
 ![Root Word logo](art/boot/Root%20Word%20Boot_Logo.jpeg)
 
-**Current version: 1.1.1**, for the M5Stack Tab5 and for the Mac. Download it from the
+**Current version: 1.2.2**, for the M5Stack Tab5 and for the Mac. Download it from the
 [Releases page](https://github.com/SorcerTek/Root-Word/releases).
 Guides for using Root Word are in [docs/](docs/README.md).
 
@@ -38,6 +38,7 @@ Guides for using Root Word are in [docs/](docs/README.md).
   - **Notes** (blue ribbon; write with the on-screen keyboard or the Tab5 Keyboard)
   - **Highlights** in yellow, green, blue or pink
   - **Branches** (from 1.1.1): other places that tell the same story or say the same thing
+  - **Waymarks** (from 1.2.2): the places a verse names, on a map you can zoom, with old Bible maps from 1915
 - **Study** (on the Books page):
   - **Chapter and Verse** practice: find a verse's book, chapter and verse, with gentle hints
   - **Books in Order**: learn the order of the 66 books and their groups
@@ -67,9 +68,9 @@ Root Word is installed with **M5 Launcher** from the SD card.
 > **Never flash Root Word over USB from a computer.** That would overwrite
 > M5 Launcher. Files go onto the card with a card reader.
 
-1. Download `rootword-sdcard-v1.1.1.zip` from the release, unzip it, and copy
+1. Download `rootword-sdcard-v1.2.2.zip` from the release, unzip it, and copy
    the `rootword` folder to the top of the FAT32 card.
-2. Copy `RootWord-m5stack-tab5-v1.1.1.bin` into the card's `downloads` folder.
+2. Copy `RootWord-m5stack-tab5-v1.2.2.bin` into the card's `downloads` folder.
 3. Eject the card, put it in the Tab5, open M5 Launcher and install Root Word.
 
 To update, copy the new `.bin` into `downloads` (and any new card files the
@@ -79,7 +80,7 @@ bookmarks, notes and highlights are kept. See
 
 ### On a Mac
 
-Download `RootWord-Mac-v1.1.1.zip` from the release, unzip it, and drag **Root
+Download `RootWord-Mac-v1.2.2.zip` from the release, unzip it, and drag **Root
 Word** into Applications (macOS 12 or newer, Apple chip or Intel). The Bible is
 inside the app. It is not from the App Store, so the first time your Mac may say
 it can't check it: click Done, open System Settings > Privacy & Security, and

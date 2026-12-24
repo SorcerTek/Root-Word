@@ -127,6 +127,23 @@ List<_Topic> _topics() {
                 'close the verses are in meaning. Most fit well, but some will not, so read them as suggestions.'
           ),
         ]),
+    _Topic('waymarks', Icons.map_outlined, 'Waymarks: the places on a map',
+        '"Set thee up waymarks" (Jeremiah 31:21). See where the places in a verse are.', [
+      (
+        'From a verse',
+        _mouse
+            ? 'Click the name of a place, such as Capernaum in Mark 2:1, and choose Waymarks.'
+            : 'Press and hold a verse. Its page has a button for each place it names, such as Capernaum in Mark 2:1.'
+      ),
+      ('Look around', '$click Maps in the top bar. Drag to move, and scroll or pinch to come closer. The land is '
+          'sharpest in the Holy Land. "Find a place" looks for a place by name.'),
+      ('A place and its verses', '$click a place on the map to see what it is called today and every verse that '
+          'names it. $click a verse to read it.'),
+      ('Places that are not certain', 'A hollow dot and a question mark mean that scholars do not agree. $click the '
+          'place to see the other sites it may have been.'),
+      ('Old maps', 'Sixteen maps from an atlas of 1915, like those in the back of a Bible: the times of the Judges, '
+          'David, Christ and Paul, and Jerusalem through the ages.'),
+    ]),
     _Topic('seek', Icons.search, 'Seek: find a passage',
         'Find a verse from what you remember of it, in your own words.', [
       ('Search', '$click Seek in the top bar and type what you remember, such as "the Lord is my shepherd" or '

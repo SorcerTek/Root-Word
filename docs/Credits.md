@@ -48,6 +48,13 @@ Nave's Topical Bible, R. A. Torrey's New Topical Textbook and the Treasury of Sc
 
 The Treasury of Scripture Knowledge (public domain, about 1880, by Canne, Browne, Blayney, Scott and others), from the CrossWire Bible Society's SWORD module. Which passages are close in meaning was worked out with the sentence model bge-base-en-v1.5 by BAAI (MIT licence).
 
+## Waymarks
+
+- **Places:** Bible Geocoding Data by OpenBible.info, <https://www.openbible.info/geo/>, licensed under CC BY 4.0. Changes: the places were matched to the words of the KJV, and only its points are used, not its OpenStreetMap outlines.
+- **Coasts, rivers and lakes:** Natural Earth, <https://www.naturalearthdata.com> (public domain).
+- **Hills of the Holy Land:** "produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved". The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90. Anyone who shares the maps further must keep both of these notices.
+- **Old maps:** *Atlas of the Historical Geography of the Holy Land* by George Adam Smith, prepared under J. G. Bartholomew, 1915, scanned by the Internet Archive (<https://archive.org/details/atlasofhistorica00smit>). Public domain in the United States.
+
 ## Software
 
 - **M5Unified** and **M5GFX** by M5Stack (MIT licence), for the Tab5's screen, touch, sound and power.

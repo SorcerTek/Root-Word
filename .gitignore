@@ -9,6 +9,7 @@ firmware/dist/
 # Generated SD card data (rebuild with tools/, or download from a release)
 rootword/
 sdcard/
+app/assets/waymarks/
 *.zip
 
 # Python

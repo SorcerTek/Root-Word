@@ -2,11 +2,14 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:root_word/app_state.dart';
 import 'package:root_word/main.dart';
 import 'package:root_word/screens/branches_screen.dart';
+import 'package:root_word/screens/map_screen.dart';
+import 'package:root_word/waymarks.dart';
 import 'package:root_word/study.dart';
 import 'package:root_word/settings.dart';
 import 'package:root_word/userdata.dart';
@@ -143,6 +146,47 @@ void main() {
     await tester.tap(find.byTooltip('Next chapter'));
     await tester.pumpAndSettle();
     expect(find.text('John 2'), findsOneWidget);
+
+    // Waymarks: click "Cana" in John 2:1 and see it on the map; its neighbours name no place.
+    await tester.runAsync(Waymarks.load);
+    final cana = find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().startsWith('And the third day'));
+    Offset word(String s) {
+      final box = tester.renderObject<RenderParagraph>(cana);
+      final at = box.text.toPlainText().indexOf(s);
+      return box.localToGlobal(
+          box.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + s.length)).first.toRect().center);
+    }
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    await tester.tapAt(word('marriage'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Wellspring: '), findsOneWidget);
+    expect(find.textContaining('Waymarks: '), findsNothing);
+    await tester.tapAt(const Offset(5, 500));
+    await tester.pumpAndSettle();
+    await tester.tapAt(word('Cana'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Waymarks: Cana on the map'));
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(MapScreen), findsOneWidget);
+    expect(find.text('John 2:11'), findsOneWidget);
+    await tester.tap(find.text('John 2:11')); // back to the reader, at that verse
+    await tester.pumpAndSettle();
+    expect(find.byType(MapScreen), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+
+    // The verse page offers each place the verse names.
+    app.openChapter(42, 2, verse: 1); // back to the top of the chapter
+    await tester.pumpAndSettle();
+    await tester.longPressAt(word('marriage'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cana'), findsOneWidget);
+    expect(find.text('Galilee'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Galilee'))).pop();
+    await tester.pumpAndSettle();
 
     // Settings lists every feature switch.
     app.settings.set(Feature.dailyBread, false);

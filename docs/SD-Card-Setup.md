@@ -4,7 +4,7 @@ Root Word keeps the whole Bible, the Greek and Hebrew word data, the dictionarie
 
 ## The card
 
-Use a microSD card formatted as **FAT32**. The data takes about 60 MB, so any card you are likely to have is big enough.
+Use a microSD card formatted as **FAT32**. The data takes about 120 MB, so any card you are likely to have is big enough.
 
 ## The rootword folder
 
@@ -16,6 +16,7 @@ Everything Root Word reads sits in one folder named `rootword` at the **top leve
 | Greek and Hebrew | `orig.txt`, `orig.idx` | The original-language word behind each English word, for Wellspring |
 | Dictionaries | `lex_greek.txt`, `lex_hebrew.txt` and their `.idx` files | Strong's Greek and Hebrew dictionaries |
 | Branches | `branches.txt`, `related.txt` and their `.idx` files | Links from each verse to others that tell the same story or say the same thing (from 1.1.1) |
+| Waymarks | `places.txt`, `placewords.txt` and their `.idx` files, `waymarks.map`, `atlas.map`, `atlas.txt` | The places the Bible names, the map and the old maps (from 1.2.2) |
 | Fonts | the `fonts` folder | The smooth reading fonts, and the Greek and Hebrew fonts for Wellspring (`ws-30.vlw`, `ws-40.vlw`, `ws-64.vlw`, `hebrew.txt`) with their licences |
 | Startup art | the `boot` folder | The startup animation frames and the logo |
 | Credits | `LICENSES.txt` | The credits shown on the About page |
