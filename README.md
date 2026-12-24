@@ -1,10 +1,10 @@
 # Root Word
 
-**Offline King James Bible study for the M5Stack Tab5.**
+**Offline King James Bible study for the M5Stack Tab5 and the Mac.**
 
-Root Word is free firmware that turns an M5Stack Tab5 (ESP32-P4) into a quiet,
-always-ready study Bible. Everything lives on a microSD card, with no internet,
-no accounts and no ads. It is made to help people read the Word of God closely
+Root Word is a quiet, always-ready study Bible: free firmware for the M5Stack
+Tab5 (ESP32-P4), and an app for the Mac. Everything is on the Tab5's microSD
+card or inside the Mac app, with no internet, no accounts and no ads. It is made to help people read the Word of God closely
 and reach a deeper understanding of it: the King James text, the Greek and
 Hebrew words behind it, the Bible read aloud, your own notes, and guides to
 good ways of studying.
@@ -57,7 +57,7 @@ Guides for using Root Word are in [docs/](docs/README.md).
 - **M5Stack Tab5** (ESP32-P4). Use the `m5stack-tab5` build; the `rev3`
   build is for newer chips, if the first will not start.
 - A **microSD card** formatted as **FAT32**, and a card reader for your computer.
-  The Bible and word data take about 40 MB; each Shema voice is about 2 GB.
+  The Bible and word data take about 60 MB; each Shema voice is about 2 GB.
 - Optional: the **M5Stack Tab5 Keyboard**.
 
 ## Install

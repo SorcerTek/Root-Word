@@ -21,7 +21,7 @@ Daily Bread, Wellspring (click a word for its Greek or Hebrew), Hebrew vowel
 points, Shema (read aloud) with Lamplight and going on to the next chapter,
 Seek (find a passage in your own words, or type a reference; on computers and phones
 also Seek by meaning, a small sentence model that understands everyday wording), one verse per
-line, red letters, bookmarks, notes, highlights, Study (guides plus Chapter
+line, red letters, Branches (the same story or meaning elsewhere), bookmarks, notes, highlights, Study (guides plus Chapter
 and Verse and Books in Order practice). Also night mode, text size, voice,
 a sleep timer and the Lamplight colour (sound follows the Mac's own volume).
 

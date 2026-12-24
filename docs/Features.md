@@ -31,7 +31,7 @@ Press and hold a verse and tap **Branches**.
 - Below are links from **single words** of the verse, from the Treasury of Scripture Knowledge, with the other readings in the KJV margin.
 - Tap a passage to read it, or **Branch ›** to see that verse's own branches. **‹ Back** retraces your steps.
 
-Branches needs `branches.txt`, `branches.idx`, `related.txt` and `related.idx` in the card's `rootword` folder.
+More about it: [Branches](Branches.md). It needs `branches.txt`, `branches.idx`, `related.txt` and `related.idx` in the card's `rootword` folder.
 
 ## Notes
 
@@ -83,6 +83,8 @@ When you go back, the word you tapped stays highlighted so you do not lose your 
 ## Shema: the Bible read aloud
 
 Tap **Listen** to hear the chapter read aloud from the verse at the top of the screen. Shema goes on to the next chapter by itself. **Lamplight** lights each word as it is read, in a colour you choose. Settings also has the volume and a sleep timer.
+
+Nevaeh and Danny are on the [1.1.1 release](https://github.com/SorcerTek/Root-Word/releases/tag/v1.1.1), the others on the [0.9.1 release](https://github.com/SorcerTek/Root-Word/releases/tag/v0.9.1).
 
 There are six voices, three men and three women. Choose one in Settings > Voice:
 

@@ -1,5 +1,7 @@
 # Installing Root Word
 
+This page is for the Tab5. For a Mac, see [the Mac app](Mac-App.md).
+
 Root Word is installed on the Tab5 with **M5 Launcher**, an app that installs other apps from the SD card. If your Tab5 does not have M5 Launcher yet, install that first by following its own instructions.
 
 > **Important:** never flash Root Word over USB from a computer. That would overwrite M5 Launcher, and you would lose the easy way of installing and switching apps.

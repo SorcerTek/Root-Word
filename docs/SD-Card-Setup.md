@@ -4,7 +4,7 @@ Root Word keeps the whole Bible, the Greek and Hebrew word data, the dictionarie
 
 ## The card
 
-Use a microSD card formatted as **FAT32**. The data takes about 40 MB, so any card you are likely to have is big enough.
+Use a microSD card formatted as **FAT32**. The data takes about 60 MB, so any card you are likely to have is big enough.
 
 ## The rootword folder
 
