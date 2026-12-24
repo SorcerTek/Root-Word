@@ -11,7 +11,7 @@ good ways of studying.
 
 ![Root Word logo](art/boot/Root%20Word%20Boot_Logo.jpeg)
 
-**Current version: 1.0.0.** Download it from the
+**Current version: 1.1.1**, for the M5Stack Tab5 and for the Mac. Download it from the
 [Releases page](https://github.com/SorcerTek/Root-Word/releases).
 Guides for using Root Word are in [docs/](docs/README.md).
 
@@ -54,8 +54,8 @@ Guides for using Root Word are in [docs/](docs/README.md).
 
 ## Hardware
 
-- **M5Stack Tab5** (ESP32-P4). Use the `m5stack-tab5` build, which is the one on
-  the Releases page.
+- **M5Stack Tab5** (ESP32-P4). Use the `m5stack-tab5` build; the `rev3`
+  build is for newer chips, if the first will not start.
 - A **microSD card** formatted as **FAT32**, and a card reader for your computer.
   The Bible and word data take about 40 MB; each Shema voice is about 2 GB.
 - Optional: the **M5Stack Tab5 Keyboard**.
@@ -67,9 +67,9 @@ Root Word is installed with **M5 Launcher** from the SD card.
 > **Never flash Root Word over USB from a computer.** That would overwrite
 > M5 Launcher. Files go onto the card with a card reader.
 
-1. Download `rootword-sdcard-v1.0.0.zip` from the release, unzip it, and copy
+1. Download `rootword-sdcard-v1.1.1.zip` from the release, unzip it, and copy
    the `rootword` folder to the top of the FAT32 card.
-2. Copy `RootWord-m5stack-tab5-v1.0.0.bin` into the card's `downloads` folder.
+2. Copy `RootWord-m5stack-tab5-v1.1.1.bin` into the card's `downloads` folder.
 3. Eject the card, put it in the Tab5, open M5 Launcher and install Root Word.
 
 To update, copy the new `.bin` into `downloads` (and any new card files the
@@ -77,10 +77,20 @@ release notes mention) and install it the same way. Your place, settings,
 bookmarks, notes and highlights are kept. See
 [Installing](docs/Installing.md) and [SD Card Setup](docs/SD-Card-Setup.md).
 
+### On a Mac
+
+Download `RootWord-Mac-v1.1.1.zip` from the release, unzip it, and drag **Root
+Word** into Applications (macOS 12 or newer, Apple chip or Intel). The Bible is
+inside the app. It is not from the App Store, so the first time your Mac may say
+it can't check it: click Done, open System Settings > Privacy & Security, and
+click **Open Anyway** next to Root Word. Voices are added in Settings > Add a
+voice from a zip.
+
 ## Voices
 
-Shema voices are separate downloads on the release, each as an Old Testament
-zip and a New Testament zip. Unzip them and copy the `rootword` folder onto the
+Shema voices are separate downloads, on the
+[0.9.1 release](https://github.com/SorcerTek/Root-Word/releases/tag/v0.9.1)
+(Nevaeh and Danny are still to be added), each as an Old Testament zip and a New Testament zip. Unzip them and copy the `rootword` folder onto the
 card; it merges into `rootword/shema/`. Take only the voices you want, and pick
 one in Settings > Voice.
 
